@@ -61,24 +61,33 @@ Cada fase é incremental e **só avança quando seus critérios de validação p
 
 ---
 
-## FASE 1 — Fundação (tipos, constantes, tokens)
+## FASE 1 — Fundação (tipos, constantes, tokens) ✅ CONCLUÍDA
 
 **Objetivo:** contratos de dados e dados fixos prontos antes de qualquer lógica.
 
+> **Decisões desta fase:**
+> - Testes usam o **test runner nativo do Node 24** (`node --test`), sem dependências
+>   extras. Arquivos `*.test.ts` rodam direto via type-stripping do Node.
+> - `tsconfig.json` ganhou `allowImportingTsExtensions: true` para permitir o import
+>   `./utils.ts` exigido pelo loader ESM do Node (compatível com `noEmit`).
+> - Além dos 4 helpers do plano, foram adicionados `dateByExtenso` (seção "Sobre a
+>   Just") e `calcIPA` (Step 4) — ambos puros e testados.
+> - Tokens de cor já validados no build da Fase 0 (não foi criada página de sandbox).
+
 ### Desenvolvimento
-- [ ] `lib/types.ts` — todas as interfaces do CLAUDE.md
-- [ ] `lib/constants.ts` — `SEBRAE_FIXED` (conferir cada valor com o contrato)
-- [ ] `lib/utils.ts` — helpers puros: `msToHHMMSS`, `formatDateBR`, `dateToTimestamp`, `extrairExtensao`
-- [ ] Cores e tipografia no Tailwind validadas em uma página de sandbox temporária
+- [x] [lib/types.ts](lib/types.ts) — todas as interfaces do CLAUDE.md (+ tipo `Complexity`)
+- [x] [lib/constants.ts](lib/constants.ts) — `SEBRAE_FIXED` + `FOOTER_LINE_*` + `BRAND`
+- [x] [lib/utils.ts](lib/utils.ts) — `msToHHMMSS`, `formatDateBR`, `dateByExtenso`, `dateToTimestamp`, `extrairExtensao`, `calcIPA`
+- [x] Tokens de cor/tipografia no Tailwind v4 (validados no build)
 
 ### Testes
-- [ ] `npm run typecheck` passa com os tipos importados
-- [ ] Teste unitário de `msToHHMMSS` (casos: 0, 3661000ms → `01:01:01`, valores grandes)
-- [ ] Teste unitário de `formatDateBR` (YYYY-MM-DD → dd/mm/yyyy)
-- [ ] Teste de `dateToTimestamp` (data → timestamp ms correto, fuso UTC)
+- [x] `npm run typecheck` passa com os novos arquivos
+- [x] `npm test` — **6/6 suites verdes** ([lib/utils.test.ts](lib/utils.test.ts)): `msToHHMMSS`, `formatDateBR`, `dateByExtenso`, `dateToTimestamp` (UTC), `extrairExtensao`, `calcIPA`
+- [x] `npm run build` continua passando após mudança no tsconfig
 
 ### Critério de validação ✅
-- Helpers cobertos por testes verdes. Constantes conferidas manualmente contra o contrato (revisão humana — valores legais não podem estar errados).
+- Helpers cobertos por testes verdes. **PENDENTE (revisão humana):** conferir cada
+  valor de `SEBRAE_FIXED` contra o contrato — valores legais não podem estar errados.
 
 ---
 
