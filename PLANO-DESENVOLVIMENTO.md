@@ -1,0 +1,321 @@
+# Plano de Desenvolvimento, Teste e Validação
+## Gerador de Relatório de Evidências — Sebrae
+
+Documento operacional para guiar a implementação descrita em [CLAUDE.md](CLAUDE.md).
+Cada fase é incremental e **só avança quando seus critérios de validação passam**.
+
+**Convenções de status:** `⬜ pendente` · `🟡 em andamento` · `✅ concluído`
+
+---
+
+## Visão geral das fases
+
+| Fase | Entrega | Validável de forma isolada? |
+|------|---------|------------------------------|
+| 0 | Setup do projeto e infraestrutura | Sim — app sobe em branco |
+| 1 | Fundação (types, constants, design tokens) | Sim — compila e tipa |
+| 2 | Camada ClickUp (`lib/clickup.ts`) | Sim — testes de unidade/integração |
+| 3 | API Routes de leitura (workspaces→proxy-image) | Sim — testáveis via cURL/REST |
+| 4 | Gerador de `.docx` (`lib/docx-generator.ts`) | Sim — gera arquivo com mock |
+| 5 | API Route de geração (`generate-report`) | Sim — POST retorna binário |
+| 6 | Componentes UI base | Sim — Storybook/página de teste |
+| 7 | Wizard e estado global | Sim — navegação entre steps |
+| 8 | Steps 1→4 integrados | Sim — fluxo ponta a ponta |
+| 9 | Integração E2E + hardening | Sim — relatório real gerado |
+| 10 | Deploy Vercel + validação em produção | Sim — URL pública funcional |
+
+> **Princípio:** backend e geração de documento antes do frontend. Assim, quando o wizard for montado, todos os endpoints já estarão testados e estáveis.
+
+---
+
+## FASE 0 — Setup do projeto e infraestrutura ✅ CONCLUÍDA
+
+**Objetivo:** repositório executável com toolchain configurada.
+
+> **⚠️ Stack real instalada (difere do CLAUDE.md):** `create-next-app` instalou
+> **Next.js 16.2.9 + React 19.2 + Tailwind CSS v4**. Isso muda duas coisas em
+> relação ao plano original:
+> 1. **Tailwind v4 não usa `tailwind.config.ts`.** As cores da marca são definidas
+>    via `@theme` em [app/globals.css](app/globals.css) (`--color-just-dark`,
+>    `--color-just-accent`, `--color-just-border`, `--radius-card`), gerando as
+>    utilities `bg-just-dark`, `text-just-accent`, etc.
+> 2. **Next 16 / React 19** podem ter breaking changes — consultar
+>    `node_modules/next/dist/docs/` antes de usar APIs específicas (ver nota em
+>    [CLAUDE.md](CLAUDE.md) e [AGENTS.md](AGENTS.md)).
+
+### Desenvolvimento
+- [x] `create-next-app` (TypeScript + Tailwind + App Router + ESLint) — criado em pasta temp e mesclado na raiz (preservando `.git`, `CLAUDE.md`, etc.)
+- [x] Cores da marca configuradas via `@theme` no `globals.css` (Tailwind v4)
+- [x] `.env.local` e `.env.example` com `CLICKUP_API_KEY` criados
+- [x] Dependência `docx` (^9.7.1) instalada
+- [x] Scripts no `package.json` (`dev`, `build`, `lint`, `typecheck`)
+- [x] `.gitignore` cobrindo `.env*`, `node_modules`, `.next` (gerado pelo Next)
+
+### Testes
+- [x] `npm run dev` sobe sem erros em `localhost:3000` → **HTTP 200**
+- [x] `npm run build` conclui sem erros
+- [x] `npm run typecheck` (`tsc --noEmit`) passa
+
+### Critério de validação ✅
+- App inicia, build limpa, `.env.local` **não** versionado (`git check-ignore` confirma), tokens de cor da marca acessíveis via Tailwind v4. **TODOS OS CRITÉRIOS PASSARAM.**
+
+---
+
+## FASE 1 — Fundação (tipos, constantes, tokens)
+
+**Objetivo:** contratos de dados e dados fixos prontos antes de qualquer lógica.
+
+### Desenvolvimento
+- [ ] `lib/types.ts` — todas as interfaces do CLAUDE.md
+- [ ] `lib/constants.ts` — `SEBRAE_FIXED` (conferir cada valor com o contrato)
+- [ ] `lib/utils.ts` — helpers puros: `msToHHMMSS`, `formatDateBR`, `dateToTimestamp`, `extrairExtensao`
+- [ ] Cores e tipografia no Tailwind validadas em uma página de sandbox temporária
+
+### Testes
+- [ ] `npm run typecheck` passa com os tipos importados
+- [ ] Teste unitário de `msToHHMMSS` (casos: 0, 3661000ms → `01:01:01`, valores grandes)
+- [ ] Teste unitário de `formatDateBR` (YYYY-MM-DD → dd/mm/yyyy)
+- [ ] Teste de `dateToTimestamp` (data → timestamp ms correto, fuso UTC)
+
+### Critério de validação ✅
+- Helpers cobertos por testes verdes. Constantes conferidas manualmente contra o contrato (revisão humana — valores legais não podem estar errados).
+
+---
+
+## FASE 2 — Camada ClickUp (`lib/clickup.ts`)
+
+**Objetivo:** isolar TODA comunicação com a API ClickUp em funções server-side testáveis.
+
+### Desenvolvimento
+- [ ] `getWorkspaces()`
+- [ ] `getSpaces(workspaceId)`
+- [ ] `getLists(spaceId)` — lista direta + pastas em paralelo (`folderName`)
+- [ ] `getTasks(listId, dateStart?, dateEnd?)` — paginação + fallback sem data
+- [ ] `getTaskDetail(taskId)`
+- [ ] `fetchAttachmentBinary(url)` — com validação de domínio `clickup-attachments.com`
+- [ ] Wrapper central de fetch: header `Authorization`, tratamento de erro, timeout, retry leve em 429
+
+### Testes
+- [ ] **Integração real** (com `CLICKUP_API_KEY` válida): script `scripts/test-clickup.ts` que chama cada função e imprime resultado
+- [ ] Validar: `getLists` retorna `folderName` corretamente para listas em pasta
+- [ ] Validar: `getTasks` com 0 resultados aciona o fallback sem data
+- [ ] Validar: paginação funciona em lista com >100 tasks (ou simular)
+- [ ] Validar: `fetchAttachmentBinary` rejeita URL fora do domínio permitido
+
+### Critério de validação ✅
+- Cada função retorna dados reais do ClickUp no formato dos tipos. Erros de API (401, 429, 500) tratados sem derrubar o processo. Validação de domínio comprovada.
+
+> ⚠️ **Dependência externa:** precisa da API Key real. Se ainda não houver, criar mocks das respostas JSON do ClickUp para destravar e marcar a validação real como pendente.
+
+---
+
+## FASE 3 — API Routes de leitura
+
+**Objetivo:** expor a camada ClickUp via HTTP, sem nunca vazar a key ao cliente.
+
+### Desenvolvimento (uma sub-etapa por route)
+- [ ] `GET /api/workspaces`
+- [ ] `GET /api/spaces?workspaceId=`
+- [ ] `GET /api/lists?spaceId=`
+- [ ] `GET /api/tasks?listId=&dateStart=&dateEnd=`
+- [ ] `GET /api/task-detail?taskId=`
+- [ ] `GET /api/proxy-image?url=` — Content-Type correto + validação de domínio
+- [ ] Padrão de resposta de erro consistente (`{ error: string }` + status HTTP)
+
+### Testes (via cURL, REST Client ou navegador)
+- [ ] Cada GET retorna o shape esperado (`{ workspaces: [...] }`, etc.)
+- [ ] `proxy-image` retorna imagem renderizável no navegador
+- [ ] `proxy-image` com URL maliciosa/externa → `400`
+- [ ] `tasks` sem resultado no período → retorna todas (fallback)
+- [ ] Requisição sem parâmetro obrigatório → `400` claro
+- [ ] Confirmar no Network/DevTools que a key **não** aparece em nenhuma resposta
+
+### Critério de validação ✅
+- Os 6 endpoints respondem corretamente com dados reais. Cadeia workspace→space→list→task→detail→imagem percorrível manualmente. Segurança do proxy comprovada.
+
+---
+
+## FASE 4 — Gerador de `.docx` (`lib/docx-generator.ts`)
+
+**Objetivo:** função pura que recebe `GenerateReportPayload` e devolve `Buffer` do Word.
+
+### Desenvolvimento (montar seção a seção)
+- [ ] Configuração de página A4 + margens + footer padrão em todas as páginas
+- [ ] Seção 1 — Capa
+- [ ] Seção 2 — Índice
+- [ ] Seção 3 — Informações de contrato (labels + valores fixos)
+- [ ] Seção 4 — Equipe atuante
+- [ ] Seção 5 — Plano de Trabalho (tabela de tasks, cabeçalho `#1a1a2e`, HH:MM:SS)
+- [ ] Seção 6 — Descrição das tarefas (heading + imagens base64→Buffer + page break)
+- [ ] Seção 7 — Relatórios e indicadores (board, IPA, burndown, IAS)
+- [ ] Seção 8 — Sobre a Just (data por extenso)
+
+### Testes
+- [ ] Script `scripts/test-docx.ts` com **payload mock** (2–3 tasks, 1–2 imagens fake base64, screenshots fake) → salva `output-test.docx`
+- [ ] Abrir o arquivo no Word/LibreOffice e conferir cada seção visualmente
+- [ ] Caso de borda: task sem descrição → "Conforme evidências em anexo."
+- [ ] Caso de borda: `totalHours` vazio → bloco não quebra
+- [ ] Caso de borda: task sem imagens → seção não quebra
+- [ ] Imagens grandes mantêm proporção / não estouram a margem
+
+### Critério de validação ✅
+- Documento abre sem corromper, todas as 8 seções presentes e fiéis ao layout do CLAUDE.md, imagens renderizam, tabela formatada corretamente, footer em todas as páginas. **Comparar com um relatório real** existente.
+
+---
+
+## FASE 5 — API Route de geração (`POST /api/generate-report`)
+
+**Objetivo:** receber payload via HTTP e retornar o `.docx` para download.
+
+### Desenvolvimento
+- [ ] Parse e validação básica do `GenerateReportPayload`
+- [ ] Chamar `docx-generator`, retornar binário com headers corretos (Content-Type + Content-Disposition com nome do arquivo)
+- [ ] `export const maxDuration = 60`
+- [ ] Tratamento de erro com mensagem útil (sem stack trace ao cliente)
+
+### Testes
+- [ ] POST com payload mock (cURL/REST Client) → baixa `.docx` válido
+- [ ] Nome do arquivo no header corresponde a `SEBRAE - Relatório de evidência - {projectName}.docx`
+- [ ] Payload inválido → `400` claro
+- [ ] Payload pesado (muitas imagens) → conclui dentro de 60s
+
+### Critério de validação ✅
+- POST end-to-end retorna documento idêntico ao gerado na Fase 4. Headers de download corretos. Robustez a payload grande comprovada.
+
+---
+
+## FASE 6 — Componentes UI base
+
+**Objetivo:** blocos visuais reutilizáveis, isolados do fluxo do wizard.
+
+### Desenvolvimento
+- [ ] `Spinner`
+- [ ] `Alert` (sucesso/erro/info)
+- [ ] `TeamEditor` (nome + papel, adicionar/remover membro)
+- [ ] `EvidenceTaskCard` (thumbnails + upload manual fallback)
+- [ ] `ScreenshotUpload` (board/burndown, preview)
+
+### Testes
+- [ ] Página temporária `/sandbox` renderizando cada componente com props mock
+- [ ] `TeamEditor`: adicionar, editar e remover membro atualiza estado
+- [ ] `ScreenshotUpload`: selecionar arquivo gera preview base64
+- [ ] `EvidenceTaskCard`: exibe thumbnails e aceita upload extra
+- [ ] Responsividade e identidade visual (cores/bordas/raio) conferidas
+
+### Critério de validação ✅
+- Todos os componentes funcionam isoladamente com dados mock e seguem o design system. Estado interno controlável por callbacks.
+
+---
+
+## FASE 7 — Wizard e estado global
+
+**Objetivo:** casca de navegação com estado compartilhado entre os 4 steps.
+
+### Desenvolvimento
+- [ ] `WizardShell` — top bar, progress bar (4 steps), navegação anterior/próximo
+- [ ] Estado global do `ReportFormData` (Context ou useState elevado)
+- [ ] Validação de avanço por step (não avança incompleto)
+- [ ] Persistência leve do estado ao navegar entre steps
+
+### Testes
+- [ ] Navegação avança/retrocede preservando dados preenchidos
+- [ ] Progress bar reflete o step atual
+- [ ] Bloqueio de avanço quando campos obrigatórios faltam
+
+### Critério de validação ✅
+- Esqueleto do wizard navegável com steps placeholder; estado sobrevive à navegação.
+
+---
+
+## FASE 8 — Implementação dos Steps 1→4
+
+**Objetivo:** ligar UI aos endpoints, step a step.
+
+### Step 1 — Board
+- [ ] Carrega workspaces ao montar; cascata space→list
+- [ ] Inputs de data (default últimos 31 dias)
+- [ ] **Validação:** seleção completa habilita "Carregar Tarefas"
+
+### Step 2 — Tarefas
+- [ ] Lista tasks agrupadas por tag; checkbox, assignees, horas, data, nº anexos
+- [ ] Contador de selecionadas
+- [ ] **Validação:** seleção persiste em `selectedTaskIds`
+
+### Step 3 — Dados do Relatório
+- [ ] `Promise.all` de `task-detail` + download de imagens via `proxy-image`→base64
+- [ ] Indicador de progresso durante carregamento
+- [ ] Formulário completo + equipe auto-preenchida + uploads obrigatórios
+- [ ] **Validação:** evidências aparecem; uploads obrigatórios bloqueiam avanço se vazios
+
+### Step 4 — Métricas e Gerar
+- [ ] IPA em tempo real; textarea IAS
+- [ ] Monta payload + POST + download automático do blob
+- [ ] **Validação:** clique gera e baixa o `.docx`
+
+### Critério de validação ✅
+- Cada step funciona com dados reais do ClickUp; estado flui corretamente até o payload final.
+
+---
+
+## FASE 9 — Integração E2E + hardening
+
+**Objetivo:** validar o fluxo completo e endurecer pontos frágeis.
+
+### Testes E2E (fluxo real ponta a ponta)
+- [ ] Workspace real → space → lista → período → tasks → dados → gerar → abrir `.docx`
+- [ ] Conferir relatório gerado contra um relatório real do mesmo projeto
+- [ ] Lista grande (>100 tasks) — paginação no fluxo real
+- [ ] Tasks com muitos anexos — performance do Step 3 e do generate
+- [ ] Task sem imagens / sem descrição / sem horas
+- [ ] Reentrar em steps anteriores não corrompe estado/evidências
+
+### Hardening
+- [ ] Estados de erro amigáveis em todas as chamadas (timeout, 401, 429, 500)
+- [ ] Limite/compressão de resolução das imagens no `proxy-image`
+- [ ] Loading states e mensagens em toda operação assíncrona
+- [ ] Revisão de segurança: key nunca no cliente; proxy fechado a domínio
+
+### Critério de validação ✅
+- Fluxo completo gera relatório fiel ao modelo real, sem travas, com erros tratados. Aprovação de um PM (validação de negócio).
+
+---
+
+## FASE 10 — Deploy Vercel + validação em produção
+
+**Objetivo:** app público e funcional.
+
+### Desenvolvimento
+- [ ] Push para GitHub
+- [ ] Importar no Vercel; configurar `CLICKUP_API_KEY` nas env vars
+- [ ] Confirmar `maxDuration` respeitado no plano em uso
+- [ ] `.env.example` e `README.md` (setup + deploy) finalizados
+
+### Testes em produção
+- [ ] Fluxo completo na URL do Vercel gera `.docx` corretamente
+- [ ] Geração com imagens dentro do limite de tempo da função
+- [ ] Key não exposta (checar Network em produção)
+
+### Critério de validação ✅
+- Relatório real gerado pela URL pública. Documentação permite a outro dev subir o projeto do zero.
+
+---
+
+## Riscos e pontos de atenção (monitorar ao longo de todas as fases)
+
+| Risco | Mitigação |
+|-------|-----------|
+| Limite de 10s da função serverless no free tier do Vercel | Comprimir imagens no `proxy-image`; `maxDuration=60`; avaliar plano |
+| Payload base64 muito grande no POST | Limitar resolução/qtde de imagens; comprimir antes de armazenar |
+| Rate limit (429) da API ClickUp | Retry com backoff no wrapper de fetch |
+| Valores legais errados em `constants.ts` | Revisão humana obrigatória contra o contrato (Fase 1) |
+| Layout do `.docx` divergir do modelo real | Comparação visual lado a lado nas Fases 4 e 9 |
+| API Key indisponível no início | Trabalhar com mocks; marcar validações reais como pendentes |
+
+---
+
+## Definição de "Pronto" (Definition of Done) do MVP
+
+- [ ] Um PM consegue, da URL pública, gerar um relatório completo sem ajuda técnica
+- [ ] O `.docx` gerado é visualmente equivalente a um relatório real do contrato Sebrae
+- [ ] Nenhuma credencial é exposta ao cliente
+- [ ] Documentação permite setup e deploy por outro desenvolvedor
