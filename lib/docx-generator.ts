@@ -13,7 +13,6 @@ import {
   AlignmentType,
   WidthType,
   ShadingType,
-  BorderStyle,
 } from 'docx';
 import type {
   GenerateReportPayload,

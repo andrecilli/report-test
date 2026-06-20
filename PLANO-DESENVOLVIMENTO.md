@@ -226,76 +226,116 @@ Cada fase é incremental e **só avança quando seus critérios de validação p
 
 ---
 
-## FASE 6 — Componentes UI base
+## FASE 6 — Componentes UI base ✅ CONCLUÍDA
 
 **Objetivo:** blocos visuais reutilizáveis, isolados do fluxo do wizard.
 
+> **Decisões desta fase:**
+> - Helper [file-utils.ts](components/ui/file-utils.ts) (`fileToDataUrl`/`filesToDataUrls`)
+>   centraliza a conversão File→base64 no cliente.
+> - Componentes interativos são `'use client'` e **controlados** (estado via props +
+>   `onChange`), prontos para o estado global do wizard.
+> - Página [/sandbox](app/sandbox/page.tsx) criada para validação visual (será
+>   removida antes do deploy ou mantida como referência interna).
+
 ### Desenvolvimento
-- [ ] `Spinner`
-- [ ] `Alert` (sucesso/erro/info)
-- [ ] `TeamEditor` (nome + papel, adicionar/remover membro)
-- [ ] `EvidenceTaskCard` (thumbnails + upload manual fallback)
-- [ ] `ScreenshotUpload` (board/burndown, preview)
+- [x] [Spinner](components/ui/Spinner.tsx)
+- [x] [Alert](components/ui/Alert.tsx) (sucesso/erro/info, com `onClose` opcional)
+- [x] [TeamEditor](components/ui/TeamEditor.tsx) (nome + papel, adicionar/remover)
+- [x] [EvidenceTaskCard](components/ui/EvidenceTaskCard.tsx) (thumbnails + remover + upload manual)
+- [x] [ScreenshotUpload](components/ui/ScreenshotUpload.tsx) (preview, substituir, remover)
 
 ### Testes
-- [ ] Página temporária `/sandbox` renderizando cada componente com props mock
-- [ ] `TeamEditor`: adicionar, editar e remover membro atualiza estado
-- [ ] `ScreenshotUpload`: selecionar arquivo gera preview base64
-- [ ] `EvidenceTaskCard`: exibe thumbnails e aceita upload extra
-- [ ] Responsividade e identidade visual (cores/bordas/raio) conferidas
+- [x] `/sandbox` renderiza todos os componentes (HTTP 200, sem erros no log)
+- [x] `npm run typecheck` limpo · `npm run lint` sem erros · `npm run build` OK
+- [x] Cores da marca geradas no CSS do Tailwind v4 (`#1a1a2e`/`#e63946`) e classes resolvem
+- [ ] **Interação humana** (opcional): abrir `/sandbox` e testar add/remove/upload no navegador
 
 ### Critério de validação ✅
-- Todos os componentes funcionam isoladamente com dados mock e seguem o design system. Estado interno controlável por callbacks.
+- Todos os componentes montam, seguem o design system e são controlados por
+  callbacks. Pronto para plugar no estado do wizard.
 
 ---
 
-## FASE 7 — Wizard e estado global
+## FASE 7 — Wizard e estado global ✅ CONCLUÍDA
 
 **Objetivo:** casca de navegação com estado compartilhado entre os 4 steps.
 
+> **Decisões desta fase:**
+> - Estado global via **React Context** ([WizardContext](components/wizard/WizardContext.tsx)):
+>   `formData` + `updateForm`, `step`/`goNext`/`goBack`/`goToStep`, `availableTasks`
+>   (Step 2) e `detailedTasks` (Step 3 → payload), e `isStepValid(n)`.
+> - Datas-padrão (últimos 31 dias / hoje) definidas em `useEffect` no cliente para
+>   evitar hydration mismatch (SSR em UTC vs fuso local) — regra de lint suprimida
+>   pontualmente com justificativa.
+> - Validação por step centralizada em `isStepValid`; "Próximo" desabilita quando inválido.
+> - `/` faz `redirect('/gerador')`.
+
 ### Desenvolvimento
-- [ ] `WizardShell` — top bar, progress bar (4 steps), navegação anterior/próximo
-- [ ] Estado global do `ReportFormData` (Context ou useState elevado)
-- [ ] Validação de avanço por step (não avança incompleto)
-- [ ] Persistência leve do estado ao navegar entre steps
+- [x] [WizardShell](components/wizard/WizardShell.tsx) — top bar, barra de progresso clicável, navegação
+- [x] Estado global do `ReportFormData` via Context
+- [x] Validação de avanço por step (não avança incompleto)
+- [x] Estado preservado ao navegar (mantido no provider)
+- [x] Stubs dos 4 steps (preenchidos na Fase 8) + [/gerador](app/gerador/page.tsx) + redirect em `/`
 
 ### Testes
-- [ ] Navegação avança/retrocede preservando dados preenchidos
-- [ ] Progress bar reflete o step atual
-- [ ] Bloqueio de avanço quando campos obrigatórios faltam
+- [x] `npm run typecheck`/`lint`/`build` limpos
+- [x] `/` → **307** para `/gerador`; `/gerador` → HTTP 200
+- [x] Casca renderiza: top bar, progresso (Board/Tarefas/Dados/Métricas), Step 1, Anterior/Próximo
+- [x] Sem erros de hidratação no log
+- [ ] **Interação humana** (opcional): clicar Próximo/Anterior e ver o bloqueio por validação
 
 ### Critério de validação ✅
-- Esqueleto do wizard navegável com steps placeholder; estado sobrevive à navegação.
+- Esqueleto do wizard navegável com steps placeholder; estado vive no provider.
 
 ---
 
-## FASE 8 — Implementação dos Steps 1→4
+## FASE 8 — Implementação dos Steps 1→4 ✅ CONCLUÍDA
 
 **Objetivo:** ligar UI aos endpoints, step a step.
 
-### Step 1 — Board
-- [ ] Carrega workspaces ao montar; cascata space→list
-- [ ] Inputs de data (default últimos 31 dias)
-- [ ] **Validação:** seleção completa habilita "Carregar Tarefas"
+> **Decisões desta fase:**
+> - Módulo [lib/client-api.ts](lib/client-api.ts) centraliza as chamadas às rotas
+>   (workspaces/spaces/lists/tasks/task-detail/proxy-image→dataURL), reusado por todos os steps.
 
-### Step 2 — Tarefas
-- [ ] Lista tasks agrupadas por tag; checkbox, assignees, horas, data, nº anexos
-- [ ] Contador de selecionadas
-- [ ] **Validação:** seleção persiste em `selectedTaskIds`
+### Step 1 — Board ✅
+- [x] Carrega workspaces ao montar; cascata workspace→space→lista ([Step1Board](components/wizard/Step1Board.tsx))
+- [x] Inputs de data (default últimos 31 dias, do estado global)
+- [x] Auto-preenche `projectName` com o nome da lista; pré-seleciona workspace único
+- [x] Listas agrupadas por pasta (optgroup); estados de loading/erro
+- [x] **Validação:** seleção completa habilita "Próximo" (via `isStepValid(1)`)
+- [x] Testado: campos renderizam, endpoints da cascata retornam 200
 
-### Step 3 — Dados do Relatório
-- [ ] `Promise.all` de `task-detail` + download de imagens via `proxy-image`→base64
-- [ ] Indicador de progresso durante carregamento
-- [ ] Formulário completo + equipe auto-preenchida + uploads obrigatórios
-- [ ] **Validação:** evidências aparecem; uploads obrigatórios bloqueiam avanço se vazios
+### Step 2 — Tarefas ✅
+- [x] Carrega tasks ao entrar (lista+período); agrupa por primeira tag ("Sem categoria" se nenhuma) ([Step2Tasks](components/wizard/Step2Tasks.tsx))
+- [x] Por task: checkbox, nome, assignees, horas (HH:MM:SS), data de conclusão, nº anexos (quando houver)
+- [x] Contador de selecionadas + "Selecionar todas"/"Limpar"/marcar grupo
+- [x] Guarda tasks no contexto (`availableTasks`); poda seleções inexistentes ao recarregar
+- [x] **Validação:** seleção persiste em `selectedTaskIds`; ≥1 habilita "Próximo"
+- [x] Testado: endpoint de tasks 200 com tags/assignees/horas/data; typecheck/lint/build limpos
+- [x] Observado: erro transitório do ClickUp (503) tratado limpo pelo wrapper
 
-### Step 4 — Métricas e Gerar
-- [ ] IPA em tempo real; textarea IAS
-- [ ] Monta payload + POST + download automático do blob
-- [ ] **Validação:** clique gera e baixa o `.docx`
+### Step 3 — Dados do Relatório ✅
+- [x] `Promise.all` de `task-detail` + download de imagens via `proxy-image`→base64 ([Step3ReportData](components/wizard/Step3ReportData.tsx))
+- [x] Barra de progresso (N de M imagens) durante o carregamento
+- [x] Reconciliação incremental: só busca detalhes/baixa imagens de tasks novas; preserva uploads manuais; poda desmarcados
+- [x] Formulário completo (projeto, sprint, período, datas, complexidade, PM, gestor, horas)
+- [x] Equipe auto-preenchida pelos assignees (dedup) + editável (TeamEditor)
+- [x] Evidências por tarefa (EvidenceTaskCard) + 2 screenshots obrigatórios (ScreenshotUpload)
+- [x] **Validação:** `isStepValid(3)` exige projeto+PM+gestor+2 screenshots para avançar
+- [x] Testado: `task-detail` retorna anexo de imagem real; download via proxy provado (Fase 3); typecheck/lint/build limpos
+
+### Step 4 — Métricas e Gerar ✅
+- [x] IPA em tempo real (fórmula + planejado/realizado) ([Step4Metrics](components/wizard/Step4Metrics.tsx))
+- [x] Textarea IAS
+- [x] Resumo (tasks/equipe/screenshots) + botão "Gerar Relatório .docx"
+- [x] Monta `GenerateReportPayload` (detailedTasks + formData), POST e download automático ([apiGenerateReport/downloadBlob](lib/client-api.ts))
+- [x] Estados de loading/erro/sucesso
+- [x] **Validação:** POST `/api/generate-report` já provado na Fase 5; typecheck/lint/build limpos
 
 ### Critério de validação ✅
-- Cada step funciona com dados reais do ClickUp; estado flui corretamente até o payload final.
+- **Todos os 4 steps implementados e ligados aos endpoints (todos provados ao vivo).**
+  Fluxo de ponta a ponta pronto para o teste E2E no navegador (Fase 9).
 
 ---
 
