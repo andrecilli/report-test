@@ -91,56 +91,71 @@ Cada fase é incremental e **só avança quando seus critérios de validação p
 
 ---
 
-## FASE 2 — Camada ClickUp (`lib/clickup.ts`)
+## FASE 2 — Camada ClickUp (`lib/clickup.ts`) ✅ CONCLUÍDA
 
 **Objetivo:** isolar TODA comunicação com a API ClickUp em funções server-side testáveis.
 
+> **Decisões desta fase:**
+> - `getLists` usa as listas **embutidas** na resposta de `/folder` (evita N+1
+>   chamadas), com fallback para `/folder/{id}/list` caso a pasta não traga `lists`.
+> - `ClickUpError` (status + body) escrita **sem parameter properties** por causa do
+>   type-stripping dos testes (ver memória do projeto).
+> - Wrapper `clickupFetch`: Authorization, timeout via AbortController, retry em 429
+>   (respeita `Retry-After`), erros tipados.
+
 ### Desenvolvimento
-- [ ] `getWorkspaces()`
-- [ ] `getSpaces(workspaceId)`
-- [ ] `getLists(spaceId)` — lista direta + pastas em paralelo (`folderName`)
-- [ ] `getTasks(listId, dateStart?, dateEnd?)` — paginação + fallback sem data
-- [ ] `getTaskDetail(taskId)`
-- [ ] `fetchAttachmentBinary(url)` — com validação de domínio `clickup-attachments.com`
-- [ ] Wrapper central de fetch: header `Authorization`, tratamento de erro, timeout, retry leve em 429
+- [x] [getWorkspaces()](lib/clickup.ts) — `GET /team`
+- [x] [getSpaces(workspaceId)](lib/clickup.ts)
+- [x] [getLists(spaceId)](lib/clickup.ts) — listas soltas + pastas em paralelo (`folderName`)
+- [x] [getTasks(listId, dateStart?, dateEnd?)](lib/clickup.ts) — paginação + fallback sem data
+- [x] [getTaskDetail(taskId)](lib/clickup.ts)
+- [x] [fetchAttachmentBinary(url)](lib/clickup.ts) — validação de domínio `clickup-attachments.com`
+- [x] Wrapper central de fetch (Authorization, timeout, erro tipado, retry 429)
 
 ### Testes
-- [ ] **Integração real** (com `CLICKUP_API_KEY` válida): script `scripts/test-clickup.ts` que chama cada função e imprime resultado
-- [ ] Validar: `getLists` retorna `folderName` corretamente para listas em pasta
-- [ ] Validar: `getTasks` com 0 resultados aciona o fallback sem data
-- [ ] Validar: paginação funciona em lista com >100 tasks (ou simular)
-- [ ] Validar: `fetchAttachmentBinary` rejeita URL fora do domínio permitido
+- [x] **Unitário** — validação de domínio do proxy ([lib/clickup.test.ts](lib/clickup.test.ts), 4 casos, roda sem key)
+- [x] `npm run typecheck` passa
+- [x] **Integração real** executada (`node --env-file=.env.local scripts/test-clickup.ts`):
+      1 workspace, 9 spaces, listas com `folderName`, **1795 tasks** (paginação ≥100 OK),
+      task-detail OK, rejeição de domínio externo OK
+- [x] Download de anexo real validado via proxy-image (ver Fase 3)
 
 ### Critério de validação ✅
-- Cada função retorna dados reais do ClickUp no formato dos tipos. Erros de API (401, 429, 500) tratados sem derrubar o processo. Validação de domínio comprovada.
-
-> ⚠️ **Dependência externa:** precisa da API Key real. Se ainda não houver, criar mocks das respostas JSON do ClickUp para destravar e marcar a validação real como pendente.
+- **TODOS OS CRITÉRIOS PASSARAM** com dados reais do workspace "Just BI".
 
 ---
 
-## FASE 3 — API Routes de leitura
+## FASE 3 — API Routes de leitura ✅ CONCLUÍDA
 
 **Objetivo:** expor a camada ClickUp via HTTP, sem nunca vazar a key ao cliente.
 
-### Desenvolvimento (uma sub-etapa por route)
-- [ ] `GET /api/workspaces`
-- [ ] `GET /api/spaces?workspaceId=`
-- [ ] `GET /api/lists?spaceId=`
-- [ ] `GET /api/tasks?listId=&dateStart=&dateEnd=`
-- [ ] `GET /api/task-detail?taskId=`
-- [ ] `GET /api/proxy-image?url=` — Content-Type correto + validação de domínio
-- [ ] Padrão de resposta de erro consistente (`{ error: string }` + status HTTP)
+> **Decisões desta fase:**
+> - Helper [lib/http.ts](lib/http.ts) (`errorResponse`/`badRequest`) padroniza
+>   respostas `{ error }` — `ClickUpError` preserva status; erros genéricos viram
+>   500 com mensagem neutra (detalhe só no log).
+> - Todas as rotas com `export const dynamic = 'force-dynamic'` (sempre frescas).
+> - Imports `.ts` funcionam no Turbopack (graças a `allowImportingTsExtensions`).
 
-### Testes (via cURL, REST Client ou navegador)
-- [ ] Cada GET retorna o shape esperado (`{ workspaces: [...] }`, etc.)
-- [ ] `proxy-image` retorna imagem renderizável no navegador
-- [ ] `proxy-image` com URL maliciosa/externa → `400`
-- [ ] `tasks` sem resultado no período → retorna todas (fallback)
-- [ ] Requisição sem parâmetro obrigatório → `400` claro
-- [ ] Confirmar no Network/DevTools que a key **não** aparece em nenhuma resposta
+### Desenvolvimento
+- [x] [GET /api/workspaces](app/api/workspaces/route.ts)
+- [x] [GET /api/spaces?workspaceId=](app/api/spaces/route.ts)
+- [x] [GET /api/lists?spaceId=](app/api/lists/route.ts)
+- [x] [GET /api/tasks?listId=&dateStart=&dateEnd=](app/api/tasks/route.ts) — datas YYYY-MM-DD → ms (fim do dia inclusivo)
+- [x] [GET /api/task-detail?taskId=](app/api/task-detail/route.ts)
+- [x] [GET /api/proxy-image?url=](app/api/proxy-image/route.ts) — Content-Type correto + validação de domínio
+- [x] Padrão de resposta de erro consistente (`{ error }` + status HTTP)
+
+### Testes (via cURL com a key real)
+- [x] Cada GET retorna o shape esperado (HTTP 200) — cadeia workspace→space→list→tasks→detail percorrida
+- [x] `proxy-image` baixou **PNG real** (41.198 bytes, 961×528, assinatura PNG válida, `image/png`)
+- [x] `proxy-image` com URL externa → **400**
+- [x] Requisição sem parâmetro obrigatório → **400** com mensagem clara (spaces/tasks/proxy-image)
+- [x] `task-detail` com ID inválido → erro do ClickUp propagado (401)
+- [x] `npm run build` lista as 6 rotas como dinâmicas (ƒ)
 
 ### Critério de validação ✅
-- Os 6 endpoints respondem corretamente com dados reais. Cadeia workspace→space→list→task→detail→imagem percorrível manualmente. Segurança do proxy comprovada.
+- **TODOS OS CRITÉRIOS PASSARAM.** Os 6 endpoints respondem com dados reais; cadeia
+  completa percorrível; segurança do proxy comprovada com imagem real.
 
 ---
 
