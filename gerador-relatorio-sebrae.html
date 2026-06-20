@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gerador de Relatório de Evidências — Sebrae</title>
-  <script src="https://unpkg.com/docx@8.5.0/build/index.js"></script>
+  <script src="https://unpkg.com/docx@7.8.2/build/index.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -941,6 +941,12 @@ function calcIPA() {
 // ==================== DOCX GENERATION ====================
 async function generateReport() {
   showError('step5-error', '');
+
+  if (!window.docx || !window.docx.Document) {
+    showError('step5-error', 'A biblioteca de geração de Word ainda está carregando. Aguarde alguns segundos e tente novamente. Se o erro persistir, recarregue a página.');
+    return;
+  }
+
   const btn = document.getElementById('btn-generate');
   btn.disabled = true;
   btn.textContent = 'Gerando...';
