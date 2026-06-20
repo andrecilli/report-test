@@ -7,6 +7,7 @@ import {
   dateToTimestamp,
   extrairExtensao,
   calcIPA,
+  tsToDateBR,
 } from './utils.ts';
 
 test('msToHHMMSS', () => {
@@ -56,6 +57,17 @@ test('extrairExtensao', () => {
   assert.equal(extrairExtensao('semextensao'), '');
   assert.equal(extrairExtensao('.gitignore'), ''); // dotfile não conta
   assert.equal(extrairExtensao(''), '');
+});
+
+test('tsToDateBR', () => {
+  // 2023-12-21 00:00:00 UTC
+  const ts = Date.UTC(2023, 11, 21);
+  assert.equal(tsToDateBR(ts), '21/12/2023');
+  assert.equal(tsToDateBR(String(ts)), '21/12/2023'); // string ms
+  assert.equal(tsToDateBR(undefined), '');
+  assert.equal(tsToDateBR(null), '');
+  assert.equal(tsToDateBR(''), '');
+  assert.equal(tsToDateBR('abc'), '');
 });
 
 test('calcIPA', () => {

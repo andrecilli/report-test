@@ -87,6 +87,23 @@ export function extrairExtensao(nameOrUrl: string): string {
 }
 
 /**
+ * Formata um timestamp em ms (number ou string, como vem do ClickUp em
+ * `date_done`) para "dd/mm/yyyy" em UTC (determinístico).
+ * Retorna string vazia se a entrada for inválida/ausente.
+ */
+export function tsToDateBR(ts: string | number | undefined | null): string {
+  if (ts === undefined || ts === null || ts === '') return '';
+  const n = typeof ts === 'number' ? ts : Number(ts);
+  if (!Number.isFinite(n)) return '';
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/**
  * Calcula o IPA (Indicador de Produtividade Ágil) em pontos percentuais,
  * arredondado ao inteiro. IPA = 100 * (realizadas / planejadas).
  * Retorna 0 quando o planejado é 0 (evita divisão por zero).
