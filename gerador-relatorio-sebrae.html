@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gerador de Relatório de Evidências — Sebrae</title>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f5;
+      color: #1a1a1a;
+      min-height: 100vh;
+    }
+    .top-bar {
+      background: #1a1a2e;
+      color: white;
+      padding: 14px 32px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 3px solid #e63946;
+    }
+    .top-bar .logo { font-size: 13px; font-weight: 700; letter-spacing: 1px; opacity: 0.9; }
+    .top-bar .title { font-size: 15px; font-weight: 600; }
+    .top-bar .sep { opacity: 0.3; }
+
+    .wizard-bar {
+      background: white;
+      border-bottom: 1px solid #e5e5e5;
+      padding: 0 32px;
+      display: flex;
+      gap: 0;
+    }
+    .step-tab {
+      padding: 16px 24px;
+      font-size: 13px;
+      color: #999;
+      border-bottom: 3px solid transparent;
+      cursor: default;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .step-tab.active { color: #1a1a2e; border-bottom-color: #e63946; font-weight: 600; }
+    .step-tab.done { color: #22c55e; }
+    .step-num {
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: #e5e5e5;
+      color: #999;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step-tab.active .step-num { background: #1a1a2e; color: white; }
+    .step-tab.done .step-num { background: #22c55e; color: white; }
+
+    .container { max-width: 820px; margin: 40px auto; padding: 0 24px; }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #e5e5e5;
+      padding: 32px;
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 18px; font-weight: 700; margin-bottom: 6px; color: #1a1a2e; }
+    .card .subtitle { font-size: 13px; color: #888; margin-bottom: 24px; }
+
+    .field { margin-bottom: 18px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; color: #444; margin-bottom: 6px; }
+    .field label .req { color: #e63946; margin-left: 2px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #e5e5e5;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #1a1a1a;
+      background: white;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: none;
+      border-color: #1a1a2e;
+    }
+    .field textarea { resize: vertical; min-height: 80px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .field-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 22px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s;
+    }
+    .btn-primary { background: #1a1a2e; color: white; }
+    .btn-primary:hover { background: #2d2d4e; }
+    .btn-secondary { background: #f5f5f5; color: #444; border: 1.5px solid #e5e5e5; }
+    .btn-secondary:hover { background: #ebebeb; }
+    .btn-danger { background: #e63946; color: white; }
+    .btn-danger:hover { background: #c1121f; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; margin-top: 28px; }
+    .btn-row .right { display: flex; gap: 12px; }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #e5e5e5;
+      color: #555;
+    }
+
+    .task-list { display: flex; flex-direction: column; gap: 10px; }
+    .task-group-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #888;
+      text-transform: uppercase;
+      padding: 8px 0 4px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px;
+      border: 1.5px solid #e5e5e5;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .task-item:hover { border-color: #1a1a2e; background: #f9f9fb; }
+    .task-item.selected { border-color: #1a1a2e; background: #f0f0f8; }
+    .task-item input[type=checkbox] { margin-top: 2px; accent-color: #1a1a2e; width: 16px; height: 16px; }
+    .task-info { flex: 1; }
+    .task-name { font-size: 14px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; }
+    .task-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .task-meta span { font-size: 12px; color: #888; }
+    .task-meta .hours { color: #1a1a2e; font-weight: 600; }
+    .task-id { font-size: 11px; color: #bbb; font-family: monospace; }
+
+    .attach-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .attach-thumb {
+      width: 48px; height: 48px;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid #e5e5e5;
+      cursor: pointer;
+    }
+    .attach-file {
+      width: 48px; height: 48px;
+      border-radius: 6px;
+      border: 1px solid #e5e5e5;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; color: #888; text-align: center; padding: 4px;
+      background: #f9f9f9;
+    }
+
+    .team-list { display: flex; flex-direction: column; gap: 8px; }
+    .team-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .team-item input { flex: 1; }
+    .team-item .role-input { flex: 1; }
+    .btn-remove {
+      background: none; border: none; color: #ccc; cursor: pointer;
+      font-size: 18px; padding: 4px; line-height: 1;
+    }
+    .btn-remove:hover { color: #e63946; }
+
+    .screenshot-drop {
+      border: 2px dashed #e5e5e5;
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+      position: relative;
+    }
+    .screenshot-drop:hover { border-color: #1a1a2e; background: #f9f9fb; }
+    .screenshot-drop.has-file { border-color: #22c55e; background: #f0fdf4; }
+    .screenshot-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .screenshot-drop .icon { font-size: 28px; margin-bottom: 8px; }
+    .screenshot-drop .label { font-size: 13px; color: #888; }
+    .screenshot-drop .filename { font-size: 13px; font-weight: 600; color: #22c55e; }
+    .screenshot-preview { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 12px; display: none; }
+
+    .metrics-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .metrics-row label { font-size: 13px; color: #555; min-width: 160px; font-weight: 600; }
+    .metrics-row input { width: 80px; padding: 8px 12px; border: 1.5px solid #e5e5e5; border-radius: 6px; font-size: 14px; text-align: center; }
+    .ipa-result {
+      padding: 14px 18px;
+      background: #f0f0f8;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #1a1a2e;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+
+    .loading {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13px; color: #888; padding: 12px 0;
+    }
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid #e5e5e5;
+      border-top-color: #1a1a2e;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .alert-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .alert-info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+
+    .step { display: none; }
+    .step.active { display: block; }
+
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .summary-table th { text-align: left; padding: 8px 12px; background: #f5f5f5; font-weight: 600; color: #555; }
+    .summary-table td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; }
+    .summary-table tr:last-child td { border-bottom: none; }
+
+    .progress-bar {
+      height: 4px;
+      background: #e5e5e5;
+      border-radius: 2px;
+      margin: -1px 32px 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: #e63946;
+      border-radius: 2px;
+      transition: width 0.3s;
+    }
+
+    .divider { height: 1px; background: #f0f0f0; margin: 24px 0; }
+
+    .selected-count {
+      font-size: 13px;
+      color: #888;
+      padding: 10px 14px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .selected-count strong { color: #1a1a2e; }
+
+    .no-tasks {
+      text-align: center;
+      padding: 40px;
+      color: #aaa;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="top-bar">
+  <span class="logo">JUST A LITTLE DATA</span>
+  <span class="sep">|</span>
+  <span class="title">Gerador de Relatório de Evidências — Sebrae</span>
+</div>
+
+<div class="wizard-bar">
+  <div class="step-tab active" id="tab-1">
+    <div class="step-num">1</div> Conexão ClickUp
+  </div>
+  <div class="step-tab" id="tab-2">
+    <div class="step-num">2</div> Selecionar Board
+  </div>
+  <div class="step-tab" id="tab-3">
+    <div class="step-num">3</div> Selecionar Tarefas
+  </div>
+  <div class="step-tab" id="tab-4">
+    <div class="step-num">4</div> Dados do Relatório
+  </div>
+  <div class="step-tab" id="tab-5">
+    <div class="step-num">5</div> Métricas e Gerar
+  </div>
+</div>
+<div class="progress-bar"><div class="progress-fill" id="progress" style="width:20%"></div></div>
+
+<div class="container">
+
+  <!-- ===================== STEP 1 ===================== -->
+  <div class="step active" id="step-1">
+    <div class="card">
+      <h2>Conectar ao ClickUp</h2>
+      <p class="subtitle">Insira sua API Key pessoal do ClickUp para começar. Ela não é armazenada em nenhum servidor.</p>
+      <div class="field">
+        <label>API Key do ClickUp <span class="req">*</span></label>
+        <input type="password" id="api-key" placeholder="pk_XXXXXXXXXX..." autocomplete="off">
+      </div>
+      <div style="font-size:12px; color:#aaa; margin-top:-10px; margin-bottom:16px;">
+        Encontre em: ClickUp → Configurações → Apps → API Token
+      </div>
+      <div id="step1-error"></div>
+      <div class="btn-row">
+        <div></div>
+        <div class="right">
+          <button class="btn btn-primary" onclick="connectClickUp()">Conectar →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 2 ===================== -->
+  <div class="step" id="step-2">
+    <div class="card">
+      <h2>Selecionar Workspace e Board</h2>
+      <p class="subtitle">Escolha o workspace do projeto e a lista de tarefas correspondente.</p>
+
+      <div class="field">
+        <label>Workspace <span class="req">*</span></label>
+        <select id="workspace-select" onchange="loadSpaces()">
+          <option value="">— Selecione um workspace —</option>
+        </select>
+      </div>
+
+      <div class="field" id="space-field" style="display:none">
+        <label>Space <span class="req">*</span></label>
+        <select id="space-select" onchange="loadLists()">
+          <option value="">— Selecione um space —</option>
+        </select>
+      </div>
+
+      <div class="field" id="list-field" style="display:none">
+        <label>Lista / Board <span class="req">*</span></label>
+        <select id="list-select">
+          <option value="">— Selecione uma lista —</option>
+        </select>
+      </div>
+
+      <div class="field-row" id="date-field" style="display:none">
+        <div class="field" style="margin-bottom:0">
+          <label>Data de início do período <span class="req">*</span></label>
+          <input type="date" id="date-start">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>Data de fim do período <span class="req">*</span></label>
+          <input type="date" id="date-end">
+        </div>
+      </div>
+
+      <div id="step2-loading"></div>
+      <div id="step2-error"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="goStep(1)">← Voltar</button>
+        <div class="right">
+          <button class="btn btn-primary" onclick="loadTasks()">Carregar Tarefas →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 3 ===================== -->
+  <div class="step" id="step-3">
+    <div class="card">
+      <h2>Selecionar Tarefas</h2>
+      <p class="subtitle">Marque as tarefas que serão incluídas no relatório. As evidências (anexos) de cada task serão puxadas automaticamente.</p>
+      <div id="step3-loading"></div>
+      <div id="step3-error"></div>
+      <div id="task-list-container"></div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="goStep(2)">← Voltar</button>
+        <div class="right">
+          <button class="btn btn-primary" onclick="goToStep4()">Próximo →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 4 ===================== -->
+  <div class="step" id="step-4">
+    <div class="card">
+      <h2>Dados do Relatório</h2>
+      <p class="subtitle">Preencha as informações variáveis do relatório. Os campos fixos do contrato Sebrae já estão preenchidos.</p>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Nome do projeto / entregável <span class="req">*</span></label>
+          <input type="text" id="project-name" placeholder="Ex: Novo Observatório, Barramento Financeiro...">
+        </div>
+        <div class="field">
+          <label>Sprint / Fase (opcional)</label>
+          <input type="text" id="sprint-label" placeholder="Ex: Sprint 2, Fase 1 - Arquitetura">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Período da entrega (opcional)</label>
+          <input type="text" id="period-label" placeholder="Ex: 09/04 a 24/04/2026">
+        </div>
+        <div class="field">
+          <label>Data de elaboração <span class="req">*</span></label>
+          <input type="date" id="elaboration-date">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Gestor do Projeto (PM) <span class="req">*</span></label>
+          <input type="text" id="pm-name" placeholder="Ex: Ana Costa">
+        </div>
+        <div class="field">
+          <label>Gestor do Contrato (Sebrae) <span class="req">*</span></label>
+          <input type="text" id="contract-manager" placeholder="Ex: Daniella Vieira">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Complexidade <span class="req">*</span></label>
+          <select id="complexity">
+            <option value="Normal">Normal</option>
+            <option value="Média">Média</option>
+            <option value="Alta">Alta</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Total de horas do período</label>
+          <input type="number" id="total-hours" placeholder="Ex: 142" min="0">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field">
+        <label>Equipe atuante</label>
+        <div class="team-list" id="team-list"></div>
+        <button class="btn btn-secondary" style="margin-top:10px; font-size:13px;" onclick="addTeamMember()">+ Adicionar membro</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Screenshot do Board ClickUp <span class="req">*</span></label>
+          <div class="screenshot-drop" id="drop-board" onclick="document.getElementById('input-board').click()">
+            <input type="file" id="input-board" accept="image/*" onchange="handleScreenshot('board', this)">
+            <div class="icon">📋</div>
+            <div class="label" id="label-board">Clique ou arraste o print do board</div>
+            <img id="preview-board" class="screenshot-preview">
+          </div>
+        </div>
+        <div class="field">
+          <label>Screenshot do Gráfico de Burndown <span class="req">*</span></label>
+          <div class="screenshot-drop" id="drop-burndown" onclick="document.getElementById('input-burndown').click()">
+            <input type="file" id="input-burndown" accept="image/*" onchange="handleScreenshot('burndown', this)">
+            <div class="icon">📈</div>
+            <div class="label" id="label-burndown">Clique ou arraste o print do burndown</div>
+            <img id="preview-burndown" class="screenshot-preview">
+          </div>
+        </div>
+      </div>
+
+      <div id="step4-error"></div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="goStep(3)">← Voltar</button>
+        <div class="right">
+          <button class="btn btn-primary" onclick="goToStep5()">Próximo →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STEP 5 ===================== -->
+  <div class="step" id="step-5">
+    <div class="card">
+      <h2>Métricas e Geração</h2>
+      <p class="subtitle">Preencha os indicadores de produtividade e gere o relatório em Word.</p>
+
+      <h3 style="font-size:15px; font-weight:700; margin-bottom:16px; color:#1a1a2e;">Indicador de Produtividade Ágil (IPA)</h3>
+
+      <div class="metrics-row">
+        <label>Estórias planejadas</label>
+        <input type="number" id="stories-planned" min="0" value="0" oninput="calcIPA()">
+      </div>
+      <div class="metrics-row">
+        <label>Estórias realizadas</label>
+        <input type="number" id="stories-done" min="0" value="0" oninput="calcIPA()">
+      </div>
+      <div class="ipa-result" id="ipa-result">
+        IPA Total = 100 * soma (Pr / Pp) = 0%
+      </div>
+
+      <div class="divider"></div>
+
+      <h3 style="font-size:15px; font-weight:700; margin-bottom:16px; color:#1a1a2e;">Aceitação da Sprint/Entrega (IAS)</h3>
+      <div class="field">
+        <label>Status de aceitação</label>
+        <textarea id="ias-status" placeholder="Ex: Aguardando a aceitação do relatório após a apresentação para o stakeholder Frank, no dia 17/06" rows="3"></textarea>
+      </div>
+
+      <div class="divider"></div>
+
+      <div id="step5-loading"></div>
+      <div id="step5-error"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="goStep(4)">← Voltar</button>
+        <div class="right">
+          <button class="btn btn-danger" id="btn-generate" onclick="generateReport()">⬇ Gerar Relatório .docx</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ==================== STATE ====================
+const state = {
+  apiKey: '',
+  workspaces: [],
+  spaces: [],
+  lists: [],
+  tasks: [],
+  selectedTasks: [],
+  taskDetails: {},     // task_id → full task with attachments
+  attachmentData: {},  // attachment_id → ArrayBuffer
+  screenshots: { board: null, burndown: null },
+  screenshotBuffers: { board: null, burndown: null },
+  team: []
+};
+
+const FIXED = {
+  fornecedor: 'JUST A LITTLE DATA ESTRATEGIA, COLETA E PROCESSAMENTO DE DADOS LTDA.',
+  representante: 'Denys Fehr',
+  fiscal: 'Frank Urban',
+  numContrato: '000870/23',
+  vigencia: '12/10/2026',
+  modalidade: 'Dados e Tecnologia',
+  cnpj: '30.964.575/0001-95',
+  endereco: 'Rua Iguatemi, 236 - Itaim Bibi, CEP: 01451-010, SP - BRASIL',
+  site: 'www.just.bi',
+  objetoContrato: 'O objeto da presente licitação é a Contratação de empresa especializada para a prestação de serviços vinculados ao Portal do Sebrae SC visando a ampliação dos serviços (a) LOTE 1: projeto, desenvolvimento, validação e manutenção evolutiva, bem como sustentação em nuvem, de uma arquitetura de sistemas informação do PORTAL e plataformas vinculadas a ele; (b) LOTE 2: produção e curadoria de conteúdo vinculado ao PORTAL; e, (c) LOTE 3: operação da central integrada de atendimento online vinculado ao PORTAL que permita ao cliente externo experimentar uma jornada integrada e fluida para uso ou consumo dos produtos e serviços via plataformas digitais do SEBRAE/SC.',
+  sobreJust: 'A Just a Little Data é uma empresa especializada em estratégia, coleta e processamento de dados, comprometida com a excelência na entrega de soluções digitais para o Portal Sebrae/SC. Nossa atuação é orientada por metodologias ágeis, qualidade técnica e alinhamento contínuo com os stakeholders do contrato.'
+};
+
+// ==================== API ====================
+async function api(path, opts = {}) {
+  const res = await fetch(`https://api.clickup.com/api/v2${path}`, {
+    ...opts,
+    headers: { 'Authorization': state.apiKey, 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  });
+  if (!res.ok) throw new Error(`Erro ${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+// ==================== NAVIGATION ====================
+let currentStep = 1;
+function goStep(n) {
+  document.getElementById(`step-${currentStep}`).classList.remove('active');
+  document.getElementById(`tab-${currentStep}`).classList.remove('active');
+  document.getElementById(`tab-${currentStep}`).classList.add('done');
+  currentStep = n;
+  document.getElementById(`step-${n}`).classList.add('active');
+  document.getElementById(`tab-${n}`).classList.add('active');
+  document.getElementById(`tab-${n}`).classList.remove('done');
+  document.getElementById('progress').style.width = (n * 20) + '%';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showError(id, msg) {
+  document.getElementById(id).innerHTML = msg
+    ? `<div class="alert alert-error">${msg}</div>` : '';
+}
+function showLoading(id, msg) {
+  document.getElementById(id).innerHTML = msg
+    ? `<div class="loading"><div class="spinner"></div>${msg}</div>` : '';
+}
+
+// ==================== STEP 1: Connect ====================
+async function connectClickUp() {
+  const key = document.getElementById('api-key').value.trim();
+  if (!key) { showError('step1-error', 'Insira a API Key.'); return; }
+  state.apiKey = key;
+  showError('step1-error', '');
+  showLoading('step1-error', 'Conectando...');
+  try {
+    const data = await api('/team');
+    state.workspaces = data.teams || [];
+    if (!state.workspaces.length) throw new Error('Nenhum workspace encontrado.');
+    const sel = document.getElementById('workspace-select');
+    sel.innerHTML = '<option value="">— Selecione —</option>';
+    state.workspaces.forEach(w => {
+      sel.innerHTML += `<option value="${w.id}">${w.name}</option>`;
+    });
+    showLoading('step1-error', '');
+    goStep(2);
+  } catch (e) {
+    showLoading('step1-error', '');
+    showError('step1-error', 'Falha ao conectar: ' + e.message + '. Verifique sua API Key.');
+  }
+}
+
+// ==================== STEP 2: Workspace/Space/List ====================
+async function loadSpaces() {
+  const wid = document.getElementById('workspace-select').value;
+  if (!wid) return;
+  document.getElementById('space-field').style.display = 'none';
+  document.getElementById('list-field').style.display = 'none';
+  document.getElementById('date-field').style.display = 'none';
+  showLoading('step2-loading', 'Carregando spaces...');
+  try {
+    const data = await api(`/team/${wid}/space?archived=false`);
+    state.spaces = data.spaces || [];
+    const sel = document.getElementById('space-select');
+    sel.innerHTML = '<option value="">— Selecione —</option>';
+    state.spaces.forEach(s => { sel.innerHTML += `<option value="${s.id}">${s.name}</option>`; });
+    document.getElementById('space-field').style.display = 'block';
+    showLoading('step2-loading', '');
+  } catch (e) { showError('step2-error', 'Erro ao carregar spaces: ' + e.message); showLoading('step2-loading', ''); }
+}
+
+async function loadLists() {
+  const sid = document.getElementById('space-select').value;
+  if (!sid) return;
+  document.getElementById('list-field').style.display = 'none';
+  document.getElementById('date-field').style.display = 'none';
+  showLoading('step2-loading', 'Carregando listas...');
+  try {
+    // Load folderless lists + folders
+    const [flessData, foldersData] = await Promise.all([
+      api(`/space/${sid}/list?archived=false`),
+      api(`/space/${sid}/folder?archived=false`)
+    ]);
+    let allLists = [];
+    (flessData.lists || []).forEach(l => allLists.push({ id: l.id, name: l.name, source: 'direto' }));
+    for (const folder of (foldersData.folders || [])) {
+      const flistData = await api(`/folder/${folder.id}/list?archived=false`);
+      (flistData.lists || []).forEach(l => allLists.push({ id: l.id, name: `${folder.name} / ${l.name}`, source: folder.name }));
+    }
+    state.lists = allLists;
+    const sel = document.getElementById('list-select');
+    sel.innerHTML = '<option value="">— Selecione —</option>';
+    allLists.forEach(l => { sel.innerHTML += `<option value="${l.id}">${l.name}</option>`; });
+    document.getElementById('list-field').style.display = 'block';
+    // Set default date range (last 31 days)
+    const today = new Date();
+    const last = new Date(); last.setDate(today.getDate() - 31);
+    document.getElementById('date-end').value = today.toISOString().slice(0, 10);
+    document.getElementById('date-start').value = last.toISOString().slice(0, 10);
+    document.getElementById('date-field').style.display = 'grid';
+    showLoading('step2-loading', '');
+  } catch (e) { showError('step2-error', 'Erro ao carregar listas: ' + e.message); showLoading('step2-loading', ''); }
+}
+
+async function loadTasks() {
+  const lid = document.getElementById('list-select').value;
+  const ds = document.getElementById('date-start').value;
+  const de = document.getElementById('date-end').value;
+  if (!lid) { showError('step2-error', 'Selecione uma lista.'); return; }
+  if (!ds || !de) { showError('step2-error', 'Informe o período.'); return; }
+  showError('step2-error', '');
+  showLoading('step2-loading', 'Carregando tarefas...');
+  try {
+    const startTs = new Date(ds).getTime();
+    const endTs = new Date(de).getTime() + 86400000;
+    let page = 0, allTasks = [], more = true;
+    while (more) {
+      const params = new URLSearchParams({
+        include_closed: 'true',
+        subtasks: 'true',
+        date_done_gt: startTs,
+        date_done_lt: endTs,
+        page: page
+      });
+      const data = await api(`/list/${lid}/task?${params}`);
+      const tasks = data.tasks || [];
+      allTasks = allTasks.concat(tasks);
+      more = tasks.length === 100;
+      page++;
+    }
+    // Also load all tasks without date filter if none found
+    if (allTasks.length === 0) {
+      const params2 = new URLSearchParams({ include_closed: 'true', subtasks: 'true' });
+      const data2 = await api(`/list/${lid}/task?${params2}`);
+      allTasks = data2.tasks || [];
+    }
+    state.tasks = allTasks;
+    renderTaskList(allTasks);
+    showLoading('step2-loading', '');
+    goStep(3);
+  } catch (e) {
+    showLoading('step2-loading', '');
+    showError('step2-error', 'Erro ao carregar tarefas: ' + e.message);
+  }
+}
+
+// ==================== STEP 3: Task Selection ====================
+function msToHHMM(ms) {
+  if (!ms) return '0h';
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h}h ${m}min` : `${h}h`;
+}
+
+function renderTaskList(tasks) {
+  const container = document.getElementById('task-list-container');
+  if (!tasks.length) {
+    container.innerHTML = `<div class="no-tasks">Nenhuma tarefa encontrada neste período.<br>Tente ampliar o intervalo de datas.</div>`;
+    return;
+  }
+
+  // Group by tag
+  const groups = {};
+  tasks.forEach(t => {
+    const tag = (t.tags && t.tags.length) ? t.tags[0].name : 'Sem categoria';
+    if (!groups[tag]) groups[tag] = [];
+    groups[tag].push(t);
+  });
+
+  let html = `<div class="selected-count" id="sel-count">0 tarefas selecionadas de ${tasks.length}</div><div class="task-list">`;
+
+  Object.entries(groups).forEach(([tag, tagTasks]) => {
+    html += `<div class="task-group-label">${tag}</div>`;
+    tagTasks.forEach(t => {
+      const assignees = (t.assignees || []).map(a => a.username || a.email).join(', ') || '—';
+      const hours = msToHHMM(t.time_spent);
+      const dateStr = t.date_done ? new Date(parseInt(t.date_done)).toLocaleDateString('pt-BR') : '—';
+      const attachCount = (t.attachments || []).length;
+      html += `
+        <div class="task-item" id="task-item-${t.id}" onclick="toggleTask('${t.id}')">
+          <input type="checkbox" id="chk-${t.id}" onclick="event.stopPropagation(); toggleTask('${t.id}')">
+          <div class="task-info">
+            <div class="task-name">${t.name}</div>
+            <div class="task-meta">
+              <span>👤 ${assignees}</span>
+              <span class="hours">⏱ ${hours}</span>
+              <span>📅 ${dateStr}</span>
+              ${attachCount ? `<span>📎 ${attachCount} anexo(s)</span>` : ''}
+              <span class="task-id">${t.id}</span>
+            </div>
+          </div>
+        </div>`;
+    });
+  });
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function toggleTask(tid) {
+  const chk = document.getElementById(`chk-${tid}`);
+  const item = document.getElementById(`task-item-${tid}`);
+  const idx = state.selectedTasks.indexOf(tid);
+  if (idx === -1) {
+    state.selectedTasks.push(tid);
+    chk.checked = true;
+    item.classList.add('selected');
+  } else {
+    state.selectedTasks.splice(idx, 1);
+    chk.checked = false;
+    item.classList.remove('selected');
+  }
+  const el = document.getElementById('sel-count');
+  if (el) el.innerHTML = `<strong>${state.selectedTasks.length}</strong> tarefas selecionadas de ${state.tasks.length}`;
+}
+
+async function goToStep4() {
+  if (!state.selectedTasks.length) {
+    showError('step3-error', 'Selecione ao menos uma tarefa.');
+    return;
+  }
+  showError('step3-error', '');
+
+  // Pre-fill data from context
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('elaboration-date').value = today;
+
+  // Auto-fill team from assignees of selected tasks
+  const assigneeMap = {};
+  state.selectedTasks.forEach(tid => {
+    const task = state.tasks.find(t => t.id === tid);
+    if (task) {
+      (task.assignees || []).forEach(a => {
+        if (!assigneeMap[a.id]) assigneeMap[a.id] = a.username || a.email;
+      });
+    }
+  });
+
+  const ROLES = ['Gerente de Projetos', 'Tech Lead', 'Desenvolvedor Front-End', 'Desenvolvedor Back-End', 'UI/UX Designer', 'QA'];
+  state.team = Object.values(assigneeMap).map((name, i) => ({ name, role: ROLES[i % ROLES.length] }));
+  renderTeam();
+
+  // Pre-fill project name from list name
+  const listSel = document.getElementById('list-select');
+  const listOpt = listSel.options[listSel.selectedIndex];
+  if (listOpt) {
+    document.getElementById('project-name').value = listOpt.text.split(' / ').pop();
+  }
+
+  goStep(4);
+}
+
+// ==================== STEP 4: Report Data ====================
+function renderTeam() {
+  const container = document.getElementById('team-list');
+  container.innerHTML = '';
+  state.team.forEach((m, i) => {
+    const div = document.createElement('div');
+    div.className = 'team-item';
+    div.innerHTML = `
+      <input type="text" value="${m.name}" placeholder="Nome" onchange="state.team[${i}].name=this.value" style="flex:1">
+      <input type="text" value="${m.role}" placeholder="Papel (ex: Desenvolvedor Front-End)" onchange="state.team[${i}].role=this.value" style="flex:1">
+      <button class="btn-remove" onclick="removeTeamMember(${i})">×</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function addTeamMember() {
+  state.team.push({ name: '', role: '' });
+  renderTeam();
+}
+
+function removeTeamMember(i) {
+  state.team.splice(i, 1);
+  renderTeam();
+}
+
+function handleScreenshot(type, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const drop = document.getElementById(`drop-${type}`);
+  const label = document.getElementById(`label-${type}`);
+  const preview = document.getElementById(`preview-${type}`);
+  drop.classList.add('has-file');
+  label.innerHTML = `<span class="filename">✓ ${file.name}</span>`;
+  const url = URL.createObjectURL(file);
+  preview.src = url;
+  preview.style.display = 'block';
+  state.screenshots[type] = file;
+  // Load as ArrayBuffer for docx
+  const reader = new FileReader();
+  reader.onload = e => { state.screenshotBuffers[type] = e.target.result; };
+  reader.readAsArrayBuffer(file);
+}
+
+async function goToStep5() {
+  const required = [
+    ['project-name', 'Nome do projeto'],
+    ['elaboration-date', 'Data de elaboração'],
+    ['pm-name', 'Gestor do Projeto'],
+    ['contract-manager', 'Gestor do Contrato']
+  ];
+  for (const [id, label] of required) {
+    if (!document.getElementById(id).value.trim()) {
+      showError('step4-error', `Campo obrigatório: ${label}`);
+      return;
+    }
+  }
+  if (!state.screenshotBuffers.board) {
+    showError('step4-error', 'Faça upload do screenshot do Board ClickUp.');
+    return;
+  }
+  if (!state.screenshotBuffers.burndown) {
+    showError('step4-error', 'Faça upload do screenshot do Gráfico de Burndown.');
+    return;
+  }
+  showError('step4-error', '');
+
+  // Save current team values from inputs
+  const nameInputs = document.querySelectorAll('#team-list .team-item input:nth-child(1)');
+  const roleInputs = document.querySelectorAll('#team-list .team-item input:nth-child(2)');
+  state.team = [];
+  nameInputs.forEach((inp, i) => {
+    state.team.push({ name: inp.value, role: roleInputs[i].value });
+  });
+
+  // Load attachments for selected tasks
+  showLoading('step4-error', 'Carregando evidências do ClickUp...');
+  try {
+    for (const tid of state.selectedTasks) {
+      const detail = await api(`/task/${tid}?include_subtasks=true`);
+      state.taskDetails[tid] = detail;
+      // Fetch image attachments
+      const attachments = detail.attachments || [];
+      for (const att of attachments) {
+        const ext = (att.extension || '').toLowerCase();
+        if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
+          try {
+            const imgRes = await fetch(att.url, { headers: { 'Authorization': state.apiKey } });
+            if (imgRes.ok) {
+              state.attachmentData[att.id] = await imgRes.arrayBuffer();
+            }
+          } catch (_) { /* CORS or unavailable — skip */ }
+        }
+      }
+    }
+    showLoading('step4-error', '');
+    goStep(5);
+  } catch (e) {
+    showLoading('step4-error', '');
+    showError('step4-error', 'Erro ao carregar detalhes das tarefas: ' + e.message);
+  }
+}
+
+// ==================== STEP 5: Metrics ====================
+function calcIPA() {
+  const planned = parseInt(document.getElementById('stories-planned').value) || 0;
+  const done = parseInt(document.getElementById('stories-done').value) || 0;
+  const pct = planned > 0 ? Math.round((done / planned) * 100) : 0;
+  document.getElementById('ipa-result').textContent =
+    `IPA Total = 100 * soma (Pr / Pp) = ${pct}%  |  ${done} estórias realizadas de ${planned} planejadas`;
+}
+
+// ==================== DOCX GENERATION ====================
+async function generateReport() {
+  showError('step5-error', '');
+  const btn = document.getElementById('btn-generate');
+  btn.disabled = true;
+  btn.textContent = 'Gerando...';
+  showLoading('step5-loading', 'Montando o documento Word...');
+
+  try {
+    const {
+      Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+      ImageRun, Header, Footer, AlignmentType, HeadingLevel,
+      WidthType, BorderStyle, VerticalAlign, PageBreak,
+      ShadingType, UnderlineType, TabStopType, TabStopPosition
+    } = window.docx;
+
+    // ---- Helpers ----
+    const bold = (text, size = 22, color = '1a1a2e') => new TextRun({ text, bold: true, size, color });
+    const normal = (text, size = 20, color = '1a1a1a') => new TextRun({ text, size, color });
+    const run = (text, opts = {}) => new TextRun({ text, size: 20, color: '1a1a1a', ...opts });
+
+    const para = (children, opts = {}) => new Paragraph({
+      children: Array.isArray(children) ? children : [children],
+      spacing: { after: 120 },
+      ...opts
+    });
+
+    const heading1 = (text) => new Paragraph({
+      children: [new TextRun({ text, bold: true, size: 28, color: '1a1a2e' })],
+      spacing: { before: 400, after: 160 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'e63946' } }
+    });
+
+    const heading2 = (text) => new Paragraph({
+      children: [new TextRun({ text, bold: true, size: 22, color: '1a1a2e' })],
+      spacing: { before: 240, after: 120 }
+    });
+
+    const pageBreak = () => new Paragraph({ children: [new PageBreak()] });
+
+    const tableCell = (content, opts = {}) => new TableCell({
+      children: Array.isArray(content) ? content : [para(content)],
+      verticalAlign: VerticalAlign.CENTER,
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      ...opts
+    });
+
+    const tableHeader = (texts) => new TableRow({
+      children: texts.map(t => tableCell([new Paragraph({
+        children: [new TextRun({ text: t, bold: true, size: 18, color: 'ffffff' })],
+        spacing: { after: 60 }
+      })], {
+        shading: { type: ShadingType.CLEAR, color: '1a1a2e', fill: '1a1a2e' }
+      })),
+      tableHeader: true
+    });
+
+    // ---- Gather data ----
+    const projectName = document.getElementById('project-name').value.trim();
+    const sprintLabel = document.getElementById('sprint-label').value.trim();
+    const periodLabel = document.getElementById('period-label').value.trim();
+    const elaborationDate = document.getElementById('elaboration-date').value;
+    const elaborationStr = new Date(elaborationDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const pmName = document.getElementById('pm-name').value.trim();
+    const contractManager = document.getElementById('contract-manager').value.trim();
+    const complexity = document.getElementById('complexity').value;
+    const totalHours = document.getElementById('total-hours').value;
+    const storiesPlanned = parseInt(document.getElementById('stories-planned').value) || 0;
+    const storiesDone = parseInt(document.getElementById('stories-done').value) || 0;
+    const ipaPct = storiesPlanned > 0 ? Math.round((storiesDone / storiesPlanned) * 100) : 0;
+    const iasStatus = document.getElementById('ias-status').value.trim();
+
+    const selectedTaskObjs = state.selectedTasks.map(tid => state.tasks.find(t => t.id === tid)).filter(Boolean);
+
+    // Group by tag
+    const groups = {};
+    selectedTaskObjs.forEach(t => {
+      const tag = (t.tags && t.tags.length) ? t.tags[0].name : 'Geral';
+      if (!groups[tag]) groups[tag] = [];
+      groups[tag].push(t);
+    });
+
+    const docTitle = `Relatório de evidência – ${projectName}${sprintLabel ? '\n' + sprintLabel : ''}`;
+
+    // ---- Footer ----
+    const footer = new Footer({
+      children: [
+        new Paragraph({
+          children: [new TextRun({ text: '________________________________________________________________________________', color: 'e5e5e5', size: 14 })],
+          spacing: { after: 60 }
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: `JUST A LITTLE DATA  I  CNPJ: ${FIXED.cnpj}  I  ${FIXED.endereco}`, size: 14, color: '888888' })],
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 40 }
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: FIXED.site, size: 14, color: '888888' })],
+          alignment: AlignmentType.CENTER
+        })
+      ]
+    });
+
+    // ---- COVER PAGE ----
+    const coverChildren = [
+      new Paragraph({ spacing: { before: 2400, after: 200 } }),
+      new Paragraph({
+        children: [new TextRun({ text: 'Projeto Sebrae - SC', bold: true, size: 28, color: '888888' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 }
+      }),
+      new Paragraph({
+        children: [new TextRun({ text: `Relatório de evidência – ${projectName}`, bold: true, size: 36, color: '1a1a2e' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: sprintLabel ? 160 : 320 }
+      }),
+    ];
+    if (sprintLabel) {
+      coverChildren.push(new Paragraph({
+        children: [new TextRun({ text: sprintLabel, size: 28, color: '555555' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 160 }
+      }));
+    }
+    if (periodLabel) {
+      coverChildren.push(new Paragraph({
+        children: [new TextRun({ text: periodLabel, size: 24, color: '888888' })],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 320 }
+      }));
+    }
+    coverChildren.push(new Paragraph({ spacing: { before: 800, after: 200 } }));
+    coverChildren.push(new Paragraph({
+      children: [new TextRun({ text: 'JUST A LITTLE DATA', bold: true, size: 32, color: '1a1a2e' })],
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 120 }
+    }));
+    coverChildren.push(new Paragraph({
+      children: [new TextRun({ text: FIXED.site, size: 22, color: '888888' })],
+      alignment: AlignmentType.CENTER
+    }));
+
+    // ---- INDEX PAGE ----
+    const indexItems = [
+      'I / Informações de contrato',
+      'II / Equipe atuante',
+      `III / Plano de Trabalho - ${projectName}`,
+      'IV / Descrição das tarefas executadas',
+      'V / Relatórios e indicadores',
+      'SOBRE A JUST',
+    ];
+    const indexChildren = [
+      pageBreak(),
+      heading1('ÍNDICE'),
+      ...indexItems.map((item, i) => new Paragraph({
+        children: [new TextRun({ text: item, size: 20, color: '1a1a1a' })],
+        spacing: { after: 120 }
+      }))
+    ];
+
+    // ---- SECTION I: Contract ----
+    const s1Children = [
+      pageBreak(),
+      heading1('I / Informações de contrato'),
+      para([bold('Data da elaboração: ', 20), normal(`${elaborationStr}.`)]),
+      para([bold('Fornecedor: ', 20), normal(FIXED.fornecedor)]),
+      para([bold('Representante da contratada: ', 20), normal(FIXED.representante + '.')]),
+      para([bold('Gestor do contrato: ', 20), normal(`${contractManager} – `), bold('Fiscal do contrato: ', 20), normal(FIXED.fiscal + '.')]),
+      para([bold('Gestor do Projeto pela contratada: ', 20), normal(`${pmName}.`)]),
+      para([bold('Modalidade da compra: ', 20), normal(FIXED.modalidade + '.')]),
+      para([bold('Número Contrato: ', 20), normal(`${FIXED.numContrato} – `), bold('Data da vigência: ', 20), normal(FIXED.vigencia)]),
+      para([bold('Complexidade: ', 20), normal(complexity + '.')]),
+      new Paragraph({ spacing: { after: 160 } }),
+      para([bold('Objeto do contrato:', 20)]),
+      para([normal(FIXED.objetoContrato)]),
+    ];
+
+    // ---- SECTION II: Team ----
+    const s2Children = [
+      pageBreak(),
+      heading1('II / Equipe atuante'),
+      ...state.team.filter(m => m.name).map(m =>
+        para([bold(m.role + ': ', 20), normal(m.name)])
+      )
+    ];
+
+    // ---- SECTION III: Work Plan ----
+    const workPlanRows = [tableHeader(['ID Task', 'Descrição', 'Data Finalização', 'HS Executadas'])];
+    selectedTaskObjs.forEach(t => {
+      const dateStr = t.date_done ? new Date(parseInt(t.date_done)).toLocaleDateString('pt-BR') : '—';
+      const hours = t.time_spent ? (t.time_spent / 3600000).toFixed(2) + 'h' : '—';
+      workPlanRows.push(new TableRow({
+        children: [
+          tableCell([para([new TextRun({ text: t.id, size: 16, color: '888888', font: 'Courier New' })])]),
+          tableCell([para([new TextRun({ text: t.name, size: 19 })])]),
+          tableCell([para([new TextRun({ text: dateStr, size: 19 })])]),
+          tableCell([para([new TextRun({ text: hours, size: 19, bold: true })])]),
+        ]
+      }));
+    });
+
+    const s3Children = [
+      pageBreak(),
+      heading1(`III / Plano de Trabalho - ${projectName}`),
+      ...(totalHours ? [para([bold(`${totalHours} Horas`, 22)])] : []),
+      new Paragraph({ spacing: { after: 160 } }),
+      para([bold('Estórias:')]),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: workPlanRows
+      })
+    ];
+
+    // ---- SECTION IV: Task Descriptions ----
+    const s4Children = [pageBreak(), heading1('IV / Descrição das tarefas executadas')];
+    let taskNum = 1;
+    for (const t of selectedTaskObjs) {
+      const detail = state.taskDetails[t.id] || t;
+      const assignees = (t.assignees || []).map(a => a.username || a.email).join(', ') || '—';
+      const desc = (detail.description || '').trim() || 'Conforme evidências em anexo.';
+      const role = state.team.find(m => m.name && assignees.includes(m.name));
+
+      s4Children.push(heading2(`${taskNum}. ${t.name}`));
+      if (role) {
+        s4Children.push(para([bold(`${role.role}: `, 20), normal(assignees)]));
+      } else {
+        s4Children.push(para([bold('Responsável: ', 20), normal(assignees)]));
+      }
+      s4Children.push(para([bold('Descrição: ', 20), normal(desc)]));
+
+      // Add images
+      const attachments = (detail.attachments || []);
+      for (const att of attachments) {
+        const ext = (att.extension || '').toLowerCase();
+        if (!['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) continue;
+        const buf = state.attachmentData[att.id];
+        if (!buf) continue;
+        try {
+          s4Children.push(new Paragraph({
+            children: [new ImageRun({
+              data: buf,
+              transformation: { width: 580, height: 360 }
+            })],
+            spacing: { after: 160 }
+          }));
+        } catch (_) {}
+      }
+
+      s4Children.push(pageBreak());
+      taskNum++;
+    }
+
+    // ---- SECTION V: Indicators ----
+    const s5Children = [
+      heading1('V / Relatórios e indicadores'),
+      heading2('Board Clickup'),
+    ];
+
+    if (state.screenshotBuffers.board) {
+      try {
+        s5Children.push(new Paragraph({
+          children: [new ImageRun({ data: state.screenshotBuffers.board, transformation: { width: 600, height: 360 } })],
+          spacing: { after: 240 }
+        }));
+      } catch (_) {}
+    }
+
+    s5Children.push(heading2('Indicador de Produtividade Ágil (IPA)'));
+    s5Children.push(para([bold('Fórmula do indicador:')]));
+    s5Children.push(para([normal(`IPA Total = 100 * soma (Pr / Pp) = ${ipaPct}%`)]));
+    s5Children.push(para([bold('Planejado VS Realizado:')]));
+    s5Children.push(para([normal(`${storiesPlanned} estórias planejadas / ${storiesDone} estórias realizadas`)]));
+    s5Children.push(new Paragraph({
+      children: [new TextRun({ text: 'Gráfico de Burndown', bold: true, size: 22, color: '1a1a2e' })],
+      spacing: { before: 240, after: 120 }
+    }));
+    s5Children.push(new Paragraph({
+      children: [new TextRun({ text: 'O gráfico representa a movimentação em status sobre as atividades que tivemos ao longo da Sprint, abaixo o descritivo de cada status:', size: 20 })],
+      spacing: { after: 120 }
+    }));
+    s5Children.push(para([new TextRun({ text: '● Linha Azul: Quantidade de Horas Planejadas;', size: 20 })]));
+    s5Children.push(para([new TextRun({ text: '● Linha Vermelha: Quantidade de Horas executadas;', size: 20 })]));
+
+    if (state.screenshotBuffers.burndown) {
+      try {
+        s5Children.push(new Paragraph({
+          children: [new ImageRun({ data: state.screenshotBuffers.burndown, transformation: { width: 600, height: 360 } })],
+          spacing: { after: 240 }
+        }));
+      } catch (_) {}
+    }
+
+    s5Children.push(heading2('Aceitação da Sprint/Entrega (IAS)'));
+    s5Children.push(para([bold('Fórmula do indicador:')]));
+    s5Children.push(para([normal('Qi (1) + Qp (1) /3) x 100 = 100%')]));
+    if (iasStatus) {
+      s5Children.push(para([normal(iasStatus)]));
+    }
+
+    // ---- SOBRE A JUST ----
+    const sobreChildren = [
+      pageBreak(),
+      heading1('SOBRE A JUST'),
+      para([normal(FIXED.sobreJust)])
+    ];
+
+    // ---- BUILD DOCUMENT ----
+    const doc = new Document({
+      sections: [{
+        properties: {
+          page: {
+            margin: { top: 1200, right: 1200, bottom: 1200, left: 1200 }
+          }
+        },
+        footers: { default: footer },
+        children: [
+          ...coverChildren,
+          ...indexChildren,
+          ...s1Children,
+          ...s2Children,
+          ...s3Children,
+          ...s4Children,
+          ...s5Children,
+          ...sobreChildren
+        ]
+      }]
+    });
+
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SEBRAE - Relatório de evidência - ${projectName}${sprintLabel ? ' - ' + sprintLabel : ''}.docx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    showLoading('step5-loading', '');
+    document.getElementById('step5-error').innerHTML =
+      `<div class="alert alert-success">✓ Relatório gerado com sucesso! O download iniciou automaticamente.</div>`;
+
+  } catch (e) {
+    showLoading('step5-loading', '');
+    showError('step5-error', 'Erro ao gerar o documento: ' + e.message);
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.textContent = '⬇ Gerar Relatório .docx';
+}
+</script>
+</body>
+</html>
