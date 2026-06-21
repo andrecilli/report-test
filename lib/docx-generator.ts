@@ -28,6 +28,7 @@ import {
   tsToDateBR,
   calcIPA,
 } from './utils.ts';
+import { buildForest, flattenForest, parentIds } from './hierarchy.ts';
 
 // ───────────────────────────────────────────────────────────
 // Constantes de layout
@@ -337,11 +338,18 @@ function bodyCell(
   runs: TextRun[],
   width: number,
   align: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT,
+  indentLeft = 0,
 ): TableCell {
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     margins: { top: 50, bottom: 50, left: 80, right: 80 },
-    children: [new Paragraph({ alignment: align, children: runs })],
+    children: [
+      new Paragraph({
+        alignment: align,
+        indent: indentLeft > 0 ? { left: indentLeft } : undefined,
+        children: runs,
+      }),
+    ],
   });
 }
 
@@ -376,28 +384,46 @@ function buildWorkPlan(fd: ReportFormData, tasks: CUTask[]): (Paragraph | Table)
     ],
   });
 
-  const rows = tasks.map(
-    (t) =>
-      new TableRow({
+  // Linhas seguindo a hierarquia: pais viram cabeçalho (sem horas), folhas com horas.
+  const flat = flattenForest(buildForest(tasks));
+  const rows = flat.map(({ task, depth, hasChildren }) => {
+    const indent = depth * 200; // DXA
+    if (hasChildren) {
+      // Cabeçalho de grupo: nome em negrito, sem ID/data/horas.
+      return new TableRow({
         children: [
+          bodyCell([], TABLE_COLS[0]),
           bodyCell(
-            [new TextRun({ text: t.id, font: 'Courier New', size: 16 })],
-            TABLE_COLS[0],
+            [new TextRun({ text: task.name, bold: true, color: BRAND.dark })],
+            TABLE_COLS[1],
+            AlignmentType.LEFT,
+            indent,
           ),
-          bodyCell([new TextRun({ text: t.name })], TABLE_COLS[1]),
-          bodyCell(
-            [new TextRun({ text: tsToDateBR(t.date_done) || '—' })],
-            TABLE_COLS[2],
-            AlignmentType.CENTER,
-          ),
-          bodyCell(
-            [new TextRun({ text: msToHHMMSS(t.time_spent ?? 0) })],
-            TABLE_COLS[3],
-            AlignmentType.CENTER,
-          ),
+          bodyCell([], TABLE_COLS[2]),
+          bodyCell([], TABLE_COLS[3]),
         ],
-      }),
-  );
+      });
+    }
+    return new TableRow({
+      children: [
+        bodyCell(
+          [new TextRun({ text: task.id, font: 'Courier New', size: 16 })],
+          TABLE_COLS[0],
+        ),
+        bodyCell([new TextRun({ text: task.name })], TABLE_COLS[1], AlignmentType.LEFT, indent),
+        bodyCell(
+          [new TextRun({ text: tsToDateBR(task.date_done) || '—' })],
+          TABLE_COLS[2],
+          AlignmentType.CENTER,
+        ),
+        bodyCell(
+          [new TextRun({ text: msToHHMMSS(task.time_spent ?? 0) })],
+          TABLE_COLS[3],
+          AlignmentType.CENTER,
+        ),
+      ],
+    });
+  });
 
   out.push(
     new Table({
@@ -423,7 +449,11 @@ function buildTaskDescriptions(
     evidenceByTask.set(ev.taskId, ev.images);
   }
 
-  tasks.forEach((task, idx) => {
+  // Apenas folhas (itens de trabalho); pais são só cabeçalhos na tabela.
+  const headerIds = parentIds(tasks);
+  const leaves = tasks.filter((t) => !headerIds.has(t.id));
+
+  leaves.forEach((task, idx) => {
     if (idx > 0) out.push(pageBreak());
 
     out.push(

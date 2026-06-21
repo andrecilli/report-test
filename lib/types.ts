@@ -49,6 +49,8 @@ export interface CUTask {
   time_spent?: number; // milissegundos
   date_done?: string; // timestamp ms em string
   attachments?: CUAttachment[];
+  parent?: string | null; // id da tarefa-pai direta (null = topo)
+  topLevelParent?: string | null; // id da raiz da árvore
 }
 
 // ───────────────────────────────────────────────────────────

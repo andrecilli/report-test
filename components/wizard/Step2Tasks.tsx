@@ -1,14 +1,80 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useWizard } from './WizardContext.tsx';
-import { apiGetTasks } from '@/lib/client-api.ts';
+import { apiGetTasks, apiGetTaskDetail } from '@/lib/client-api.ts';
 import type { CUTask } from '@/lib/types.ts';
+import {
+  buildForest,
+  flattenForest,
+  indexForest,
+  leafIdsUnder,
+  type TaskNode,
+} from '@/lib/hierarchy.ts';
 import { msToHHMMSS, tsToDateBR } from '@/lib/utils.ts';
 import { Spinner } from '@/components/ui/Spinner.tsx';
 import { Alert } from '@/components/ui/Alert.tsx';
 
 const SEM_CATEGORIA = 'Sem categoria';
+const MAX_PARENT_ROUNDS = 4;
+
+/** Carrega tasks da lista e busca, em rodadas, os pais ausentes (multinível). */
+async function loadWithParents(
+  listId: string,
+  dateStart: string,
+  dateEnd: string,
+): Promise<CUTask[]> {
+  const byId = new Map<string, CUTask>();
+  for (const t of await apiGetTasks(listId, dateStart, dateEnd)) byId.set(t.id, t);
+
+  for (let round = 0; round < MAX_PARENT_ROUNDS; round++) {
+    const missing = Array.from(
+      new Set(
+        Array.from(byId.values())
+          .map((t) => t.parent)
+          .filter((p): p is string => p != null && p !== '' && !byId.has(p)),
+      ),
+    );
+    if (missing.length === 0) break;
+    const fetched = await Promise.all(
+      missing.map((id) => apiGetTaskDetail(id).catch(() => null)),
+    );
+    let added = 0;
+    for (const t of fetched) {
+      if (t && !byId.has(t.id)) {
+        byId.set(t.id, t);
+        added++;
+      }
+    }
+    if (added === 0) break;
+  }
+  return Array.from(byId.values());
+}
+
+/** Checkbox com suporte a estado indeterminado (parcial). */
+function TriCheckbox({
+  checked,
+  indeterminate,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate && !checked;
+  }, [indeterminate, checked]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="mt-1 h-4 w-4 accent-just-accent"
+      checked={checked}
+      onChange={onChange}
+    />
+  );
+}
 
 export function Step2Tasks() {
   const { formData, updateForm, setAvailableTasks } = useWizard();
@@ -24,14 +90,19 @@ export function Step2Tasks() {
     setLoading(true);
     setError(null);
     /* eslint-enable react-hooks/set-state-in-effect */
-    apiGetTasks(formData.listId, formData.dateStart, formData.dateEnd)
-      .then((t) => {
+    loadWithParents(formData.listId, formData.dateStart, formData.dateEnd)
+      .then((all) => {
         if (!active) return;
-        setTasks(t);
-        setAvailableTasks(t);
-        // remove seleções que não existem mais na lista carregada
-        const ids = new Set(t.map((x) => x.id));
-        const kept = formData.selectedTaskIds.filter((id) => ids.has(id));
+        setTasks(all);
+        setAvailableTasks(all);
+        // mantém só seleções que ainda são folhas presentes
+        const forest = buildForest(all);
+        const leafIds = new Set(
+          flattenForest(forest)
+            .filter((r) => !r.hasChildren)
+            .map((r) => r.task.id),
+        );
+        const kept = formData.selectedTaskIds.filter((id) => leafIds.has(id));
         if (kept.length !== formData.selectedTaskIds.length) {
           updateForm({ selectedTaskIds: kept });
         }
@@ -45,15 +116,13 @@ export function Step2Tasks() {
   }, [formData.listId, formData.dateStart, formData.dateEnd]);
 
   const selected = new Set(formData.selectedTaskIds);
+  const forest = buildForest(tasks);
+  const index = indexForest(forest);
+  const allLeafIds = flattenForest(forest)
+    .filter((r) => !r.hasChildren)
+    .map((r) => r.task.id);
 
-  function toggle(id: string) {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    updateForm({ selectedTaskIds: Array.from(next) });
-  }
-
-  function setMany(ids: string[], on: boolean) {
+  function setLeaves(ids: string[], on: boolean) {
     const next = new Set(selected);
     for (const id of ids) {
       if (on) next.add(id);
@@ -62,13 +131,23 @@ export function Step2Tasks() {
     updateForm({ selectedTaskIds: Array.from(next) });
   }
 
-  // Agrupa por primeira tag.
-  const groups = new Map<string, CUTask[]>();
-  for (const t of tasks) {
-    const key = t.tags[0]?.name ?? SEM_CATEGORIA;
-    const arr = groups.get(key) ?? [];
-    arr.push(t);
-    groups.set(key, arr);
+  function headerState(node: TaskNode) {
+    const leaves = leafIdsUnder(node);
+    const sel = leaves.filter((id) => selected.has(id));
+    return {
+      leaves,
+      checked: sel.length > 0 && sel.length === leaves.length,
+      indeterminate: sel.length > 0 && sel.length < leaves.length,
+    };
+  }
+
+  // Agrupa raízes por tag (da própria raiz), preservando ordem.
+  const groups = new Map<string, TaskNode[]>();
+  for (const root of forest) {
+    const tag = root.task.tags[0]?.name ?? SEM_CATEGORIA;
+    const arr = groups.get(tag) ?? [];
+    arr.push(root);
+    groups.set(tag, arr);
   }
 
   return (
@@ -77,24 +156,20 @@ export function Step2Tasks() {
         <div>
           <h2 className="text-lg font-semibold text-just-dark">2. Selecionar Tarefas</h2>
           <p className="text-sm text-gray-500">
-            Tarefas concluídas no período, agrupadas por tag.
+            Tarefas do período, agrupadas por tag e organizadas pela hierarquia do ClickUp.
           </p>
         </div>
-        <div className="flex-none text-right">
-          <span className="rounded-full bg-just-dark px-3 py-1 text-sm font-medium text-white">
-            {formData.selectedTaskIds.length} selecionada
-            {formData.selectedTaskIds.length === 1 ? '' : 's'}
-          </span>
-        </div>
+        <span className="flex-none rounded-full bg-just-dark px-3 py-1 text-sm font-medium text-white">
+          {formData.selectedTaskIds.length} selecionada
+          {formData.selectedTaskIds.length === 1 ? '' : 's'}
+        </span>
       </div>
 
-      {loading ? <Spinner size={24} label="Carregando tarefas…" /> : null}
+      {loading ? <Spinner size={24} label="Carregando tarefas e hierarquia…" /> : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
 
       {!loading && !error && tasks.length === 0 ? (
-        <Alert variant="info">
-          Nenhuma tarefa encontrada para esta lista/período.
-        </Alert>
+        <Alert variant="info">Nenhuma tarefa encontrada para esta lista/período.</Alert>
       ) : null}
 
       {!loading && tasks.length > 0 ? (
@@ -102,7 +177,7 @@ export function Step2Tasks() {
           <button
             type="button"
             className="text-just-dark underline hover:no-underline"
-            onClick={() => setMany(tasks.map((t) => t.id), true)}
+            onClick={() => setLeaves(allLeafIds, true)}
           >
             Selecionar todas
           </button>
@@ -117,47 +192,81 @@ export function Step2Tasks() {
       ) : null}
 
       <div className="space-y-5">
-        {Array.from(groups).map(([tag, items]) => {
-          const groupIds = items.map((t) => t.id);
-          const allOn = groupIds.every((id) => selected.has(id));
+        {Array.from(groups).map(([tag, roots]) => {
+          const groupLeaves = roots.flatMap((r) => leafIdsUnder(r));
+          const allOn = groupLeaves.length > 0 && groupLeaves.every((id) => selected.has(id));
+          const rows = roots.flatMap((r) => flattenForest([r]));
           return (
             <div key={tag}>
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
-                  {tag} <span className="text-gray-400">({items.length})</span>
+                  {tag} <span className="text-gray-400">({groupLeaves.length})</span>
                 </h3>
                 <button
                   type="button"
                   className="text-xs text-just-dark underline hover:no-underline"
-                  onClick={() => setMany(groupIds, !allOn)}
+                  onClick={() => setLeaves(groupLeaves, !allOn)}
                 >
                   {allOn ? 'Desmarcar grupo' : 'Marcar grupo'}
                 </button>
               </div>
 
               <ul className="divide-y divide-just-border rounded-card border border-just-border">
-                {items.map((t) => {
-                  const isOn = selected.has(t.id);
-                  const anexos = t.attachments?.length ?? 0;
+                {rows.map(({ task, depth, hasChildren }) => {
+                  const indent = { paddingLeft: 12 + depth * 22 };
+                  if (hasChildren) {
+                    const node = index.get(task.id) as TaskNode;
+                    const st = headerState(node);
+                    return (
+                      <li key={task.id} className="bg-gray-50/60">
+                        <label
+                          className="flex cursor-pointer items-start gap-3 py-2.5 pr-3 hover:bg-gray-100"
+                          style={indent}
+                        >
+                          <TriCheckbox
+                            checked={st.checked}
+                            indeterminate={st.indeterminate}
+                            onChange={() => setLeaves(st.leaves, !st.checked)}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-just-dark">
+                              {depth > 0 ? '↳ ' : ''}
+                              {task.name}
+                            </p>
+                            <span className="text-xs text-gray-400">
+                              {st.leaves.length} subtarefa{st.leaves.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                        </label>
+                      </li>
+                    );
+                  }
+                  const isOn = selected.has(task.id);
+                  const anexos = task.attachments?.length ?? 0;
                   return (
-                    <li key={t.id}>
-                      <label className="flex cursor-pointer items-start gap-3 p-3 hover:bg-gray-50">
+                    <li key={task.id}>
+                      <label
+                        className="flex cursor-pointer items-start gap-3 py-3 pr-3 hover:bg-gray-50"
+                        style={indent}
+                      >
                         <input
                           type="checkbox"
                           className="mt-1 h-4 w-4 accent-just-accent"
                           checked={isOn}
-                          onChange={() => toggle(t.id)}
+                          onChange={() => setLeaves([task.id], !isOn)}
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-just-dark">
-                            {t.name}
+                            {depth > 0 ? '↳ ' : ''}
+                            {task.name}
                           </p>
                           <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
                             <span>
-                              {t.assignees.map((a) => a.username).join(', ') || 'Sem responsável'}
+                              {task.assignees.map((a) => a.username).join(', ') ||
+                                'Sem responsável'}
                             </span>
-                            <span>⏱ {msToHHMMSS(t.time_spent ?? 0)}</span>
-                            {t.date_done ? <span>✓ {tsToDateBR(t.date_done)}</span> : null}
+                            <span>⏱ {msToHHMMSS(task.time_spent ?? 0)}</span>
+                            {task.date_done ? <span>✓ {tsToDateBR(task.date_done)}</span> : null}
                             {anexos > 0 ? <span>📎 {anexos}</span> : null}
                           </div>
                         </div>

@@ -81,8 +81,19 @@ const mkTask = (over: Partial<CUTask>): CUTask => ({
 });
 
 const tasks: CUTask[] = [
+  // Tarefa-pai (cabeçalho, sem horas no relatório)
+  mkTask({
+    id: 'PARENT1',
+    name: 'Novo Observatório',
+    description: '',
+    assignees: [{ id: 9, username: 'PMO Just', email: 'pmo@just.bi' }],
+    tags: [{ name: 'faturado' }],
+    time_spent: 99999000, // deve ser IGNORADO no relatório (pai = cabeçalho)
+    date_done: String(Date.UTC(2026, 3, 24)),
+  }),
   mkTask({
     id: '86a1pym1c',
+    parent: 'PARENT1',
     name: 'Desenvolvimento do HTML do disparo',
     description:
       'Implementação completa do template HTML responsivo do disparo de e-mail, incluindo testes de renderização nos principais clientes (Gmail, Outlook, Apple Mail) e ajustes de acessibilidade.',
@@ -95,6 +106,7 @@ const tasks: CUTask[] = [
   }),
   mkTask({
     id: '86a1qtvrv',
+    parent: 'PARENT1',
     name: 'Revisão das peças gráficas',
     description: '', // vazia → "Conforme evidências em anexo."
     assignees: [{ id: 2, username: 'João Silva', email: 'joao@just.bi' }],
@@ -104,6 +116,7 @@ const tasks: CUTask[] = [
   }),
   mkTask({
     id: '86a1qu7ue',
+    parent: 'PARENT1',
     name: 'Implementação do disparo automático',
     description: 'Configuração da automação de disparo no provedor de e-mail marketing.',
     assignees: [{ id: 1, username: 'Helena Oliveira', email: 'helena@just.bi' }],

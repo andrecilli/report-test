@@ -155,6 +155,8 @@ function mapTask(t: Raw): CUTask {
     attachments: Array.isArray(t.attachments)
       ? (t.attachments as Raw[]).map(mapAttachment)
       : undefined,
+    parent: (t.parent as string) ?? null,
+    topLevelParent: (t.top_level_parent as string) ?? null,
   };
 }
 
