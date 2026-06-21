@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWizard } from './WizardContext.tsx';
 import { apiGetTaskDetail, apiProxyImageAsDataUrl } from '@/lib/client-api.ts';
-import type { CUTask, Complexity, TeamMember } from '@/lib/types.ts';
+import type { Complexity, TeamMember } from '@/lib/types.ts';
+import { buildReportTasks, mapPool } from '@/lib/report.ts';
+import { parentIds } from '@/lib/hierarchy.ts';
 import { TeamEditor } from '@/components/ui/TeamEditor.tsx';
 import { EvidenceTaskCard } from '@/components/ui/EvidenceTaskCard.tsx';
 import { ScreenshotUpload } from '@/components/ui/ScreenshotUpload.tsx';
 import { Alert } from '@/components/ui/Alert.tsx';
 
 const IMG_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
+const FETCH_CONCURRENCY = 5;
 const inputCls =
   'w-full rounded-md border border-just-border px-3 py-2 text-sm focus:border-just-dark focus:outline-none';
 const labelCls = 'block text-sm font-medium text-just-dark mb-1';
@@ -18,53 +21,60 @@ export function Step3ReportData() {
   const {
     formData,
     updateForm,
-    detailedTasks,
-    setDetailedTasks,
+    availableTasks,
+    detailsCache,
+    cacheDetails,
+    evidencesLoading,
+    setEvidencesLoading,
   } = useWizard();
 
-  const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
   const runningRef = useRef(false);
 
-  function reconcilePruneOnly(selectedIds: string[]) {
+  // Conjunto do relatório DERIVADO da seleção + cache (determinístico).
+  const reportTasks = buildReportTasks(
+    formData.selectedTaskIds,
+    detailsCache,
+    availableTasks,
+  );
+  const headerIds = parentIds(reportTasks);
+  const leafTasks = reportTasks.filter((t) => !headerIds.has(t.id));
+
+  function pruneEvidences(selectedIds: string[]) {
     const sel = new Set(selectedIds);
-    const prunedDetails = detailedTasks.filter((t) => sel.has(t.id));
-    if (prunedDetails.length !== detailedTasks.length) {
-      setDetailedTasks(prunedDetails);
-    }
-    const prunedEv = formData.taskEvidences.filter((e) => sel.has(e.taskId));
-    if (prunedEv.length !== formData.taskEvidences.length) {
-      updateForm({ taskEvidences: prunedEv });
+    const pruned = formData.taskEvidences.filter((e) => sel.has(e.taskId));
+    if (pruned.length !== formData.taskEvidences.length) {
+      updateForm({ taskEvidences: pruned });
     }
   }
 
-  async function reconcile(selectedIds: string[], haveDetails: Map<string, CUTask>) {
-    setLoading(true);
+  async function reconcile(selectedIds: string[]) {
+    setEvidencesLoading(true);
     setError(null);
     try {
-      // 1) Detalhes faltantes em paralelo.
-      const missing = selectedIds.filter((id) => !haveDetails.has(id));
-      const fetched = await Promise.all(
-        missing.map((id) => apiGetTaskDetail(id).catch(() => null)),
+      const availMap = new Map(availableTasks.map((t) => [t.id, t]));
+
+      // 1) Busca detalhes faltantes das folhas (concorrência limitada).
+      const missing = selectedIds.filter((id) => !detailsCache.has(id));
+      const fetched = await mapPool(missing, FETCH_CONCURRENCY, (id) =>
+        apiGetTaskDetail(id).catch(() => null),
       );
       const fetchedMap = new Map(
-        fetched.filter((t): t is CUTask => Boolean(t)).map((t) => [t.id, t]),
+        fetched.filter((t) => t != null).map((t) => [t.id, t]),
       );
+      const fetchedOk = Array.from(fetchedMap.values());
+      if (fetchedOk.length > 0) cacheDetails(fetchedOk);
 
-      const details: CUTask[] = [];
-      for (const id of selectedIds) {
-        const t = haveDetails.get(id) ?? fetchedMap.get(id);
-        if (t) details.push(t);
-      }
-      setDetailedTasks(details);
+      const lookup = (id: string) =>
+        fetchedMap.get(id) ?? detailsCache.get(id) ?? availMap.get(id);
 
-      // 2) Equipe auto-preenchida (se ainda vazia).
+      // 2) Equipe auto-preenchida (se vazia) — pelas folhas.
       if (formData.team.length === 0) {
         const seen = new Set<string>();
         const team: TeamMember[] = [];
-        for (const t of details) {
-          for (const a of t.assignees) {
+        for (const id of selectedIds) {
+          for (const a of lookup(id)?.assignees ?? []) {
             const key = a.username.trim().toLowerCase();
             if (key && !seen.has(key)) {
               seen.add(key);
@@ -75,68 +85,64 @@ export function Step3ReportData() {
         if (team.length > 0) updateForm({ team });
       }
 
-      // 3) Evidências: baixa imagens das tasks que ainda não têm entrada.
+      // 3) Evidências: baixa imagens das folhas sem entrada (concorrência limitada).
       const evMap = new Map(formData.taskEvidences.map((e) => [e.taskId, e]));
       const jobs: { taskId: string; url: string }[] = [];
-      for (const t of details) {
-        if (evMap.has(t.id)) continue;
-        const imgs = (t.attachments ?? []).filter((a) =>
+      for (const id of selectedIds) {
+        if (evMap.has(id)) continue;
+        const imgs = (lookup(id)?.attachments ?? []).filter((a) =>
           IMG_EXT.includes((a.extension ?? '').toLowerCase()),
         );
         if (imgs.length === 0) {
-          evMap.set(t.id, { taskId: t.id, images: [] });
+          evMap.set(id, { taskId: id, images: [] });
         } else {
-          for (const a of imgs) jobs.push({ taskId: t.id, url: a.url });
+          for (const a of imgs) jobs.push({ taskId: id, url: a.url });
         }
       }
 
       setProgress({ done: 0, total: jobs.length });
       const byTask = new Map<string, string[]>();
-      await Promise.all(
-        jobs.map(async (job) => {
-          try {
-            const dataUrl = await apiProxyImageAsDataUrl(job.url);
-            const arr = byTask.get(job.taskId) ?? [];
-            arr.push(dataUrl);
-            byTask.set(job.taskId, arr);
-          } catch {
-            /* ignora imagem que falhar */
-          } finally {
-            setProgress((p) => ({ ...p, done: p.done + 1 }));
-          }
-        }),
-      );
+      await mapPool(jobs, FETCH_CONCURRENCY, async (job) => {
+        try {
+          const dataUrl = await apiProxyImageAsDataUrl(job.url);
+          const arr = byTask.get(job.taskId) ?? [];
+          arr.push(dataUrl);
+          byTask.set(job.taskId, arr);
+        } catch {
+          /* ignora imagem que falhar */
+        } finally {
+          setProgress((p) => ({ ...p, done: p.done + 1 }));
+        }
+        return null;
+      });
       for (const [taskId, images] of byTask) evMap.set(taskId, { taskId, images });
 
-      // 4) Poda desmarcados e grava.
+      // 4) Grava evidências apenas das folhas selecionadas.
       const sel = new Set(selectedIds);
       const finalEv = Array.from(evMap.values()).filter((e) => sel.has(e.taskId));
       updateForm({ taskEvidences: finalEv });
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      setEvidencesLoading(false);
       runningRef.current = false;
     }
   }
 
   useEffect(() => {
     const selectedIds = formData.selectedTaskIds;
-    const haveDetails = new Map(detailedTasks.map((t) => [t.id, t]));
     const evIds = new Set(formData.taskEvidences.map((e) => e.taskId));
-
-    const missingDetails = selectedIds.filter((id) => !haveDetails.has(id));
+    const missingDetails = selectedIds.filter((id) => !detailsCache.has(id));
     const needsEvidence = selectedIds.filter((id) => !evIds.has(id));
 
     if (runningRef.current) return;
     if (missingDetails.length === 0 && needsEvidence.length === 0) {
-      reconcilePruneOnly(selectedIds);
+      pruneEvidences(selectedIds);
       return;
     }
-
     runningRef.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loader assíncrono
-    void reconcile(selectedIds, haveDetails);
+    void reconcile(selectedIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData.selectedTaskIds]);
 
@@ -151,7 +157,7 @@ export function Step3ReportData() {
     updateForm({ taskEvidences: next });
   }
 
-  if (loading) {
+  if (evidencesLoading) {
     const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
     return (
       <div className="space-y-4 py-8 text-center">
@@ -268,11 +274,11 @@ export function Step3ReportData() {
         <TeamEditor team={formData.team} onChange={(team) => updateForm({ team })} />
       </div>
 
-      {/* Evidências por tarefa */}
+      {/* Evidências por tarefa (apenas folhas; pais são cabeçalhos) */}
       <div>
         <h3 className="mb-2 text-sm font-semibold text-just-dark">Evidências por tarefa</h3>
         <div className="space-y-3">
-          {detailedTasks.map((t) => (
+          {leafTasks.map((t) => (
             <EvidenceTaskCard
               key={t.id}
               taskName={t.name}

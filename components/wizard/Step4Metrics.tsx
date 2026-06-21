@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useWizard } from './WizardContext.tsx';
 import { apiGenerateReport, downloadBlob } from '@/lib/client-api.ts';
 import { calcIPA } from '@/lib/utils.ts';
+import { buildReportTasks } from '@/lib/report.ts';
+import { parentIds } from '@/lib/hierarchy.ts';
 import { Spinner } from '@/components/ui/Spinner.tsx';
 import { Alert } from '@/components/ui/Alert.tsx';
 
@@ -12,12 +14,27 @@ const inputCls =
 const labelCls = 'block text-sm font-medium text-just-dark mb-1';
 
 export function Step4Metrics() {
-  const { formData, updateForm, detailedTasks } = useWizard();
+  const {
+    formData,
+    updateForm,
+    availableTasks,
+    detailsCache,
+    evidencesLoading,
+  } = useWizard();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   const ipa = calcIPA(formData.storiesPlanned, formData.storiesDone);
+
+  // Payload DERIVADO da seleção atual (não de um snapshot mutável).
+  const reportTasks = buildReportTasks(
+    formData.selectedTaskIds,
+    detailsCache,
+    availableTasks,
+  );
+  const headerIds = parentIds(reportTasks);
+  const leafCount = reportTasks.filter((t) => !headerIds.has(t.id)).length;
 
   async function handleGenerate() {
     setGenerating(true);
@@ -25,7 +42,7 @@ export function Step4Metrics() {
     setSuccess(null);
     try {
       const { blob, filename } = await apiGenerateReport({
-        tasks: detailedTasks,
+        tasks: reportTasks,
         formData,
       });
       downloadBlob(blob, filename);
@@ -105,7 +122,7 @@ export function Step4Metrics() {
       {/* Resumo + geração */}
       <section className="rounded-card border border-just-border p-4">
         <p className="mb-3 text-sm text-gray-600">
-          <strong>{detailedTasks.length}</strong> tarefa(s) ·{' '}
+          <strong>{leafCount}</strong> tarefa(s) ·{' '}
           <strong>{formData.team.length}</strong> membro(s) na equipe ·{' '}
           {formData.boardScreenshot ? '✓ board' : '✗ board'} ·{' '}
           {formData.burndownScreenshot ? '✓ burndown' : '✗ burndown'}
@@ -121,11 +138,16 @@ export function Step4Metrics() {
             {success}
           </Alert>
         ) : null}
+        {evidencesLoading ? (
+          <Alert variant="info" className="mb-3">
+            Ainda carregando evidências do ClickUp — aguarde para gerar.
+          </Alert>
+        ) : null}
 
         <button
           type="button"
           onClick={handleGenerate}
-          disabled={generating}
+          disabled={generating || evidencesLoading}
           className="flex items-center gap-2 rounded-md bg-just-accent px-6 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
         >
           {generating ? <Spinner size={16} /> : null}

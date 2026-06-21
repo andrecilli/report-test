@@ -60,11 +60,18 @@ interface WizardContextValue {
   formData: ReportFormData;
   updateForm: (patch: Partial<ReportFormData>) => void;
 
-  // Tasks disponíveis (carregadas no Step 2) e detalhadas (Step 3, vão ao payload).
+  // Tasks carregadas no Step 2 (inclui pais buscados).
   availableTasks: CUTask[];
   setAvailableTasks: (tasks: CUTask[]) => void;
-  detailedTasks: CUTask[];
-  setDetailedTasks: (tasks: CUTask[]) => void;
+
+  // Cache append-only de detalhes (descrição/anexos), nunca encolhe.
+  // O payload é DERIVADO da seleção + este cache (ver lib/report.ts).
+  detailsCache: Map<string, CUTask>;
+  cacheDetails: (tasks: CUTask[]) => void;
+
+  // Indica que o Step 3 ainda está buscando detalhes/baixando evidências.
+  evidencesLoading: boolean;
+  setEvidencesLoading: (v: boolean) => void;
 
   isStepValid: (n: number) => boolean;
 }
@@ -75,7 +82,17 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<ReportFormData>(initialFormData);
   const [availableTasks, setAvailableTasks] = useState<CUTask[]>([]);
-  const [detailedTasks, setDetailedTasks] = useState<CUTask[]>([]);
+  const [detailsCache, setDetailsCache] = useState<Map<string, CUTask>>(new Map());
+  const [evidencesLoading, setEvidencesLoading] = useState(false);
+
+  const cacheDetails = useCallback((tasks: CUTask[]) => {
+    if (tasks.length === 0) return;
+    setDetailsCache((prev) => {
+      const next = new Map(prev);
+      for (const t of tasks) next.set(t.id, t);
+      return next;
+    });
+  }, []);
 
   // Datas-padrão definidas no cliente após a montagem: dependem de "agora" e
   // divergiriam entre SSR (UTC no Vercel) e cliente (fuso local), causando
@@ -141,11 +158,25 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
       updateForm,
       availableTasks,
       setAvailableTasks,
-      detailedTasks,
-      setDetailedTasks,
+      detailsCache,
+      cacheDetails,
+      evidencesLoading,
+      setEvidencesLoading,
       isStepValid,
     }),
-    [step, goNext, goBack, goToStep, formData, updateForm, availableTasks, detailedTasks, isStepValid],
+    [
+      step,
+      goNext,
+      goBack,
+      goToStep,
+      formData,
+      updateForm,
+      availableTasks,
+      detailsCache,
+      cacheDetails,
+      evidencesLoading,
+      isStepValid,
+    ],
   );
 
   return <WizardContext.Provider value={value}>{children}</WizardContext.Provider>;
