@@ -4,7 +4,7 @@
  * ⚠️ Conferir cada valor contra o contrato antes de gerar relatórios reais.
  */
 export const SEBRAE_FIXED = {
-  clienteNome: 'Projeto Sebrae - SC',
+  clienteNome: 'Sebrae',
   fornecedor:
     'JUST A LITTLE DATA ESTRATEGIA, COLETA E PROCESSAMENTO DE DADOS LTDA.',
   representante: 'Denys Fehr',

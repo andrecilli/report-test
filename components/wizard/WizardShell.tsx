@@ -20,7 +20,7 @@ export function WizardShell() {
         <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
           <div>
             <h1 className="text-lg font-bold text-white">Gerador de Relatório de Evidências</h1>
-            <p className="text-xs text-white/60">Projeto Sebrae - SC · JUST A LITTLE DATA</p>
+            <p className="text-xs text-white/60">Projeto Sebrae · JUST A LITTLE DATA</p>
           </div>
         </div>
       </header>
