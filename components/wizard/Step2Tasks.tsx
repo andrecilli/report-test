@@ -76,6 +76,47 @@ function TriCheckbox({
   );
 }
 
+// Ordenação dos grupos: "faturar" → "faturado" → demais (alfabética) → "Sem categoria".
+function tagRank(tag: string): { rank: number; key: string } {
+  if (tag === SEM_CATEGORIA) return { rank: 3, key: '' };
+  const l = tag.toLowerCase();
+  if (l === 'faturar') return { rank: 0, key: '' };
+  if (l === 'faturado') return { rank: 1, key: '' };
+  return { rank: 2, key: l };
+}
+function compareTags(a: string, b: string): number {
+  const ra = tagRank(a);
+  const rb = tagRank(b);
+  if (ra.rank !== rb.rank) return ra.rank - rb.rank;
+  return ra.key.localeCompare(rb.key, 'pt-BR');
+}
+
+// Define cor de texto (escuro/claro) conforme a luminância do fundo.
+function textColorFor(bg: string): string {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(bg.trim());
+  if (!m) return '#ffffff';
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.6 ? '#1a1a2e' : '#ffffff';
+}
+
+// Tag de status idêntica à do ClickUp (texto + cor).
+function StatusBadge({ status }: { status: { status: string; color: string } }) {
+  if (!status?.status) return null;
+  const bg = status.color || '#6b7280';
+  return (
+    <span
+      className="flex-none rounded-full px-2 py-0.5 text-[10px] font-medium"
+      style={{ backgroundColor: bg, color: textColorFor(bg) }}
+    >
+      {status.status}
+    </span>
+  );
+}
+
 export function Step2Tasks() {
   const { formData, updateForm, setAvailableTasks } = useWizard();
 
@@ -192,7 +233,9 @@ export function Step2Tasks() {
       ) : null}
 
       <div className="space-y-5">
-        {Array.from(groups).map(([tag, roots]) => {
+        {Array.from(groups)
+          .sort((a, b) => compareTags(a[0], b[0]))
+          .map(([tag, roots]) => {
           const groupLeaves = roots.flatMap((r) => leafIdsUnder(r));
           const allOn = groupLeaves.length > 0 && groupLeaves.every((id) => selected.has(id));
           const rows = roots.flatMap((r) => flattenForest([r]));
@@ -229,10 +272,13 @@ export function Step2Tasks() {
                             onChange={() => setLeaves(st.leaves, !st.checked)}
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-just-dark">
-                              {depth > 0 ? '↳ ' : ''}
-                              {task.name}
-                            </p>
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-sm font-semibold text-just-dark">
+                                {depth > 0 ? '↳ ' : ''}
+                                {task.name}
+                              </p>
+                              <StatusBadge status={task.status} />
+                            </div>
                             <span className="text-xs text-gray-400">
                               {st.leaves.length} subtarefa{st.leaves.length === 1 ? '' : 's'}
                             </span>
@@ -256,10 +302,13 @@ export function Step2Tasks() {
                           onChange={() => setLeaves([task.id], !isOn)}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-just-dark">
-                            {depth > 0 ? '↳ ' : ''}
-                            {task.name}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-sm font-medium text-just-dark">
+                              {depth > 0 ? '↳ ' : ''}
+                              {task.name}
+                            </p>
+                            <StatusBadge status={task.status} />
+                          </div>
                           <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
                             <span>
                               {task.assignees.map((a) => a.username).join(', ') ||

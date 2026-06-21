@@ -290,6 +290,54 @@ Cada fase é incremental e **só avança quando seus critérios de validação p
 
 ---
 
+## AJUSTE — Ordenação por tag + badge de status no Step 2 ✅ CONCLUÍDO
+
+- [x] Ordenação dos grupos: **"faturar" → "faturado" → demais (alfabética ASC) → "Sem categoria"** ([Step2Tasks](components/wizard/Step2Tasks.tsx) `compareTags`)
+- [x] Nova **badge de STATUS** por tarefa, refletindo texto e cor do ClickUp (`StatusBadge`), com cor de texto por contraste (`textColorFor`)
+- [x] Validado com dados reais: status `done`/#008844, `producao`/#b660e0, `homologacao`/#0f9d9f vêm com cor; tags ordenam corretamente; typecheck/lint/build limpos
+- [ ] **Conferência visual humana** no navegador
+
+---
+
+## FIX — Payload derivado da seleção (bug: 8 subtarefas viravam 3 no .docx) ✅ CONCLUÍDO
+
+**Sintoma:** com 8 subtarefas selecionadas, o relatório saía com só 3 (e sem o cabeçalho do pai).
+
+**Causa raiz:** o payload era montado a partir de `detailedTasks`, um estado React
+mutável preenchido dentro do `reconcile` assíncrono — que podia **dessincronizar da
+seleção** (re-entrada no step, reload no Step 2, rate limit, StrictMode). A lógica de
+hierarquia em si estava correta (reproduzido com dados reais → 9 tarefas).
+
+**Correção (payload determinístico, derivado da fonte da verdade):**
+- [x] [lib/report.ts](lib/report.ts) — `buildReportTasks(selectedIds, cache, availableTasks)` (puro) + `mapPool` (concorrência limitada). 5 testes novos.
+- [x] [WizardContext](components/wizard/WizardContext.tsx) — `detailsCache` append-only + `cacheDetails` + flag `evidencesLoading` (removido o `detailedTasks` mutável)
+- [x] [Step3ReportData](components/wizard/Step3ReportData.tsx) — `reconcile` só popula cache + baixa evidências (com `mapPool`, limite 5); folhas derivadas via `buildReportTasks`
+- [x] [Step4Metrics](components/wizard/Step4Metrics.tsx) — payload derivado via `buildReportTasks`; botão Gerar travado enquanto `evidencesLoading`
+- [x] Validado com dados reais: 8 selecionadas → docx com cabeçalho do pai + Seção IV numerada **1 a 8**; `npm test` 20/20; build limpo
+- [ ] **Re-teste E2E humano** do cenário exato (8 subtarefas → .docx)
+
+---
+
+## AJUSTE — Hierarquia de tarefas (pai → subtarefas) ✅ CONCLUÍDO
+
+Pedido do PM: refletir a hierarquia do ClickUp no Step 2 (e no relatório).
+
+> **Decisões aplicadas:** agrupa por tag (da raiz) e aninha subtarefas; pai fora do
+> período é buscado para virar cabeçalho; seleção do pai cascateia nas subtarefas
+> (checkbox parcial); no `.docx` o pai é cabeçalho **sem horas** e as subtarefas levam
+> as horas reais (sem dobrar o total).
+
+- [x] [lib/types.ts](lib/types.ts) — `parent` e `topLevelParent` no `CUTask`
+- [x] [lib/clickup.ts](lib/clickup.ts) — mapeamento dos campos
+- [x] [lib/hierarchy.ts](lib/hierarchy.ts) — `buildForest`/`flattenForest`/`leafIdsUnder`/`parentIds` (+ 4 testes, 15/15 verdes)
+- [x] [Step2Tasks](components/wizard/Step2Tasks.tsx) — árvore, busca de pais ausentes (multinível), render aninhado, seleção em cascata com estado parcial
+- [x] [Step3ReportData](components/wizard/Step3ReportData.tsx) — inclui pais como cabeçalho no payload; evidências/equipe só das folhas
+- [x] [lib/docx-generator.ts](lib/docx-generator.ts) — tabela hierárquica (pai sem horas) + Seção IV só com folhas
+- [x] Validado: docx gerado com pai "Novo Observatório" como cabeçalho sem horas, subtarefas com horas reais, Seção IV numerada só nas folhas; typecheck/lint/build limpos
+- [ ] **Validação visual humana** no navegador (Step 2) e no `.docx`
+
+---
+
 ## FASE 8 — Implementação dos Steps 1→4 ✅ CONCLUÍDA
 
 **Objetivo:** ligar UI aos endpoints, step a step.
