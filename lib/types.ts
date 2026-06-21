@@ -58,11 +58,6 @@ export interface CUTask {
 // ───────────────────────────────────────────────────────────
 export type Complexity = 'Normal' | 'Média' | 'Alta';
 
-export interface TeamMember {
-  name: string;
-  role: string;
-}
-
 export interface TaskEvidence {
   taskId: string;
   images: string[]; // data URLs base64, montadas no cliente
@@ -88,7 +83,7 @@ export interface ReportFormData {
   contractManager: string;
   complexity: Complexity;
   totalHours: string;
-  team: TeamMember[];
+  team: string[]; // lista de papéis (ex.: "PM", "Tech Lead", "QA")
   taskEvidences: TaskEvidence[]; // imagens por task (base64)
   boardScreenshot: string | null; // base64
   burndownScreenshot: string | null; // base64

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWizard } from './WizardContext.tsx';
 import { apiGetTaskDetail, apiProxyImageAsDataUrl } from '@/lib/client-api.ts';
-import type { Complexity, TeamMember } from '@/lib/types.ts';
+import type { Complexity } from '@/lib/types.ts';
 import { buildReportTasks, mapPool } from '@/lib/report.ts';
 import { parentIds } from '@/lib/hierarchy.ts';
 import { TeamEditor } from '@/components/ui/TeamEditor.tsx';
@@ -69,23 +69,7 @@ export function Step3ReportData() {
       const lookup = (id: string) =>
         fetchedMap.get(id) ?? detailsCache.get(id) ?? availMap.get(id);
 
-      // 2) Equipe auto-preenchida (se vazia) — pelas folhas.
-      if (formData.team.length === 0) {
-        const seen = new Set<string>();
-        const team: TeamMember[] = [];
-        for (const id of selectedIds) {
-          for (const a of lookup(id)?.assignees ?? []) {
-            const key = a.username.trim().toLowerCase();
-            if (key && !seen.has(key)) {
-              seen.add(key);
-              team.push({ name: a.username, role: '' });
-            }
-          }
-        }
-        if (team.length > 0) updateForm({ team });
-      }
-
-      // 3) Evidências: baixa imagens das folhas sem entrada (concorrência limitada).
+      // 2) Evidências: baixa imagens das folhas sem entrada (concorrência limitada).
       const evMap = new Map(formData.taskEvidences.map((e) => [e.taskId, e]));
       const jobs: { taskId: string; url: string }[] = [];
       for (const id of selectedIds) {
@@ -117,7 +101,7 @@ export function Step3ReportData() {
       });
       for (const [taskId, images] of byTask) evMap.set(taskId, { taskId, images });
 
-      // 4) Grava evidências apenas das folhas selecionadas.
+      // 3) Grava evidências apenas das folhas selecionadas.
       const sel = new Set(selectedIds);
       const finalEv = Array.from(evMap.values()).filter((e) => sel.has(e.taskId));
       updateForm({ taskEvidences: finalEv });

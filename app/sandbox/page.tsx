@@ -6,7 +6,6 @@ import { Alert } from '@/components/ui/Alert.tsx';
 import { TeamEditor } from '@/components/ui/TeamEditor.tsx';
 import { ScreenshotUpload } from '@/components/ui/ScreenshotUpload.tsx';
 import { EvidenceTaskCard } from '@/components/ui/EvidenceTaskCard.tsx';
-import type { TeamMember } from '@/lib/types.ts';
 
 // Thumbnail SVG inline (data URL) só para visualizar o card com imagens.
 const demoImg =
@@ -16,9 +15,7 @@ const demoImg =
   );
 
 export default function SandboxPage() {
-  const [team, setTeam] = useState<TeamMember[]>([
-    { name: 'Helena Oliveira', role: 'Desenvolvedora' },
-  ]);
+  const [team, setTeam] = useState<string[]>(['PM']);
   const [board, setBoard] = useState<string | null>(null);
   const [evidences, setEvidences] = useState<string[]>([demoImg, demoImg]);
 

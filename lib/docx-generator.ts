@@ -17,7 +17,6 @@ import {
 import type {
   GenerateReportPayload,
   CUTask,
-  TeamMember,
   ReportFormData,
 } from './types.ts';
 import { SEBRAE_FIXED, FOOTER_LINE_1, FOOTER_LINE_2, BRAND } from './constants.ts';
@@ -183,12 +182,6 @@ function pageBreak(): Paragraph {
   return new Paragraph({ children: [new PageBreak()] });
 }
 
-function getRole(team: TeamMember[], username: string): string {
-  const u = username.trim().toLowerCase();
-  const found = team.find((m) => m.name.trim().toLowerCase() === u);
-  return found?.role ?? 'Responsável';
-}
-
 // ───────────────────────────────────────────────────────────
 // Seções
 // ───────────────────────────────────────────────────────────
@@ -304,17 +297,15 @@ function buildContractInfo(fd: ReportFormData): Paragraph[] {
 
 function buildTeam(fd: ReportFormData): Paragraph[] {
   const out: Paragraph[] = [sectionHeading('II / Equipe atuante')];
-  if (fd.team.length === 0) {
+  const papeis = fd.team.map((p) => p.trim()).filter((p) => p.length > 0);
+  if (papeis.length === 0) {
     out.push(new Paragraph({ children: [new TextRun({ text: '—' })] }));
   }
-  for (const m of fd.team) {
+  for (const papel of papeis) {
     out.push(
       new Paragraph({
         spacing: { after: 60 },
-        children: [
-          new TextRun({ text: `${m.role}: `, bold: true }),
-          new TextRun({ text: m.name }),
-        ],
+        children: [new TextRun({ text: papel })],
       }),
     );
   }
@@ -465,20 +456,6 @@ function buildTaskDescriptions(
         ],
       }),
     );
-
-    const assignee = task.assignees[0];
-    if (assignee) {
-      const role = getRole(fd.team, assignee.username);
-      out.push(
-        new Paragraph({
-          spacing: { after: 80 },
-          children: [
-            new TextRun({ text: 'Responsável: ', bold: true }),
-            new TextRun({ text: `${role}: ${assignee.username}` }),
-          ],
-        }),
-      );
-    }
 
     out.push(
       new Paragraph({

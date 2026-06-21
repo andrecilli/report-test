@@ -42,7 +42,7 @@ const initialFormData: ReportFormData = {
   contractManager: '',
   complexity: 'Normal',
   totalHours: '',
-  team: [],
+  team: ['PM'],
   taskEvidences: [],
   boardScreenshot: null,
   burndownScreenshot: null,

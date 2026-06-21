@@ -123,7 +123,7 @@ export function Step4Metrics() {
       <section className="rounded-card border border-just-border p-4">
         <p className="mb-3 text-sm text-gray-600">
           <strong>{leafCount}</strong> tarefa(s) ·{' '}
-          <strong>{formData.team.length}</strong> membro(s) na equipe ·{' '}
+          <strong>{formData.team.length}</strong> papel(éis) na equipe ·{' '}
           {formData.boardScreenshot ? '✓ board' : '✗ board'} ·{' '}
           {formData.burndownScreenshot ? '✓ burndown' : '✗ burndown'}
         </p>

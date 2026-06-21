@@ -143,10 +143,7 @@ const payload: GenerateReportPayload = {
     contractManager: 'Carlos Mendes',
     complexity: 'Média',
     totalHours: '120',
-    team: [
-      { name: 'Helena Oliveira', role: 'Desenvolvedora' },
-      { name: 'João Silva', role: 'Designer' },
-    ],
+    team: ['PM', 'Tech Lead', 'QA', 'Desenvolvedor Backend'],
     taskEvidences: [
       { taskId: '86a1pym1c', images: [imgWide, imgSmall] },
       { taskId: '86a1qtvrv', images: [imgSmall] },
